@@ -35,6 +35,7 @@ MANIFEST = json.loads((Path(__file__).parent / "atlas_manifest.json").read_text(
 SPECS = {x["id"]:x for x in MANIFEST}
 PILOT_IDS = {x["id"] for x in MANIFEST if x["pilot"]}
 assert len(SPECS)==276 and len(PILOT_IDS)==5
+INDIVIDUAL_IDS = PILOT_IDS | {2}  # One additional controlled validation scene.
 VARIANTS = [
     ("Vista geral", "Representação macroscópica completa do tema, uma única composição anatômica."),
     ("Detalhe anatômico", "Close-up de estruturas relevantes, sem setas nem destaques textuais."),
@@ -201,6 +202,7 @@ def state():
         for image in images:
             image["destination"]=SPECS[image["id"]]["destination"]
             image["pilot"]=image["id"] in PILOT_IDS
+            image["generation_allowed"]=image["id"] in INDIVIDUAL_IDS
             image["audit"]=audit_by_image.get(image["id"])
         audit=audit_by_image.get(PILOT_ID)
         batch = db.execute("SELECT * FROM pilot_batches ORDER BY id DESC LIMIT 1").fetchone()
@@ -429,8 +431,8 @@ def generate():
         return jsonify(error="Sessão inválida"), 403
     payload = request.get_json(silent=True) or {}
     image_id = payload.get("image_id")
-    if type(image_id) is not int or image_id not in PILOT_IDS:
-        return jsonify(error="Piloto bloqueado: somente as cinco cenas de validação podem ser geradas"), 403
+    if type(image_id) is not int or image_id not in INDIVIDUAL_IDS:
+        return jsonify(error="Cena ainda não liberada para geração individual"), 403
     if not os.environ.get("OPENAI_API_KEY"):
         return jsonify(error="OPENAI_API_KEY não configurada"), 503
     if not (DATA / "pilot-reference.png").is_file():
@@ -438,6 +440,8 @@ def generate():
     return start_attempt(image_id)
 
 def start_attempt(image_id, batch_id=None):
+    if image_id not in (PILOT_IDS if batch_id is not None else INDIVIDUAL_IDS):
+        return jsonify(error="Cena não autorizada"),403
     model = os.environ.get("IMAGE_MODEL", "gpt-image-1-mini")
     quality = os.environ.get("IMAGE_QUALITY", "medium")
     max_attempts = max(0,int(os.environ.get("MAX_GENERATIONS_TOTAL","1")))
@@ -470,6 +474,11 @@ def start_attempt(image_id, batch_id=None):
                       "System: "+spec["system_slug"]+". Topic: "+spec["topic"]+". Exact scene: "+spec["scene"]+
                       ". Render one scientifically plausible composition; prioritize the requested structures and scale. "
                       "Do not replace the requested subject with an isolated heart. No text, symbols, labels, arrows, logos, montage or unrelated organs.")
+            if image_id == 2:
+                prompt += (" Mandatory close-up: aortic arch as the dominant structure, with three distinct normal branches in anatomical order: "
+                           "brachiocephalic trunk (splitting into right common carotid and right subclavian), left common carotid, left subclavian. "
+                           "Show ascending and proximal descending aorta in continuity. Include enough margins around the arch and branch origins. "
+                           "Heart only as subordinate context, not the central subject. Do not create a fourth direct arch branch, extra vessels or a full-body view.")
             cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version) VALUES(?,?,?,?,?,?,?)",
                              (image_id,utcnow(),"running",model,quality,estimate,"manifest-v1"))
             attempt_id = cur.lastrowid
