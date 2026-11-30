@@ -197,7 +197,7 @@ def state():
         )]
         used = db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(estimate_usd),0) AS budget FROM attempts").fetchone()
         audit_by_image = {}
-        history = [dict(r) for r in db.execute("SELECT id,image_id,model,quality,status,estimate_usd,filename,audit_json,generation_usage,started_at,prompt_version,human_decision,prompt_text,render_size FROM attempts ORDER BY id DESC")]
+        history = [dict(r) for r in db.execute("SELECT id,image_id,model,quality,status,estimate_usd,filename,audit_json,generation_usage,started_at,prompt_version,human_decision,prompt_text,render_size,error FROM attempts ORDER BY id DESC")]
         for attempt in history:
             if attempt["status"]=="completed" and attempt["image_id"] not in audit_by_image:
                 audit_by_image[attempt["image_id"]]=json.loads(attempt["audit_json"]) if attempt["audit_json"] else None
@@ -208,6 +208,7 @@ def state():
             image["pilot"]=image["id"] in PILOT_IDS
             image["generation_allowed"]=image["id"] in INDIVIDUAL_IDS
             image["render_size"]=generation_size(image["id"])
+            image["clinical_scene"]=image["id"] in CLINICAL_SCENE_DETAILS
             image["audit"]=audit_by_image.get(image["id"])
             image["active_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["status"] in ("queued","running")),None)
             image["approved_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["human_decision"]=="approved" and a["file_available"]),None)
@@ -292,6 +293,44 @@ SYSTEM_FINISH = {
     "sentidos": "Use precise sensory organ topology, realistic translucent structures and clearly differentiated neural pathways. Preserve the intended section plane and scale."
 }
 
+# Scene-specific educational requirements from the production manifest.
+# Keep the normal API safety checks and the same rendering engine for every scene.
+CLINICAL_SCENE_DETAILS = {
+    146: "Adult male gonads in anatomical context, as an isolated medical teaching specimen. Show both testes, epididymides and proximal spermatic cords in a simplified anatomical support model. Emphasize the testes as endocrine organs and their anatomical position, not external appearance.",
+    182: "Single median sagittal teaching section of the adult female pelvis, viewed from the side. Clearly distinguish the uterus and cervix, vaginal canal, urinary bladder anteriorly, rectum posteriorly, pubic symphysis and sacrum. Use a sculpted sectional anatomical model, not a photograph of a person.",
+    184: "Clinical medical textbook plate of adult external female anatomy, rendered as a neutral sculpted anatomical teaching model. Show the mons pubis, labia majora and minora, clitoral hood, vestibule, urethral and vaginal openings with accurate spatial relationships. No sexual activity, erotic styling or photographic skin depiction.",
+    197: "Single midsagittal anatomical teaching section of the adult male pelvis. Show bladder, prostate below the bladder, seminal vesicle posteriorly, ductus deferens, urethral course, testis and epididymis in context, and rectum posteriorly. Use a sectional medical specimen model with clear internal relationships, not a photographic person.",
+    198: "Isolated paired testicular teaching specimens showing the epididymal head, body and tail and the continuous ascending ductus deferens on each side. Show realistic organ morphology and a simplified spermatic cord, without unrelated pelvic structures.",
+    200: "Clinical transverse medical teaching section of the internal penile anatomy. Clearly show the paired dorsal corpora cavernosa, ventral corpus spongiosum surrounding the urethra, tunica albuginea and dorsal neurovascular structures. A single neutral sectional tissue model, no photographic depiction or sexual context.",
+    259: "Inferior schematic anatomical view of the anterior visual pathway in a realistic 3D brain-base teaching model. Show two optic nerves meeting at the optic chiasm, partial crossing of nasal retinal fibers, two optic tracts extending posterolaterally to the paired lateral geniculate bodies of the thalamus. Distinguish crossing and uncrossed fibers with restrained contrasting colors; no disconnected bundles, no heart, no unrelated organs."
+}
+
+def generation_error_message(response):
+    status=response.status_code
+    try:
+        error=response.json().get("error",{}) or {}
+        if not isinstance(error,dict):
+            error={}
+        raw_code=str(error.get("code") or error.get("type") or "")
+    except (ValueError,AttributeError,TypeError):
+        raw_code=""
+    code="".join(c for c in raw_code if c.isalnum() or c in "_-")[:80]
+    if any(k in code.lower() for k in ("safety","moderation","content_policy","content_filter")):
+        explanation="Solicitação recusada pela política de segurança do provedor. Sem nova tentativa automática."
+    elif status==429:
+        explanation="Limite de requisições ou cota da API. Confira o saldo e o limite antes de tentar novamente."
+    elif status in (401,403):
+        explanation="Acesso à API recusado. Confira chave, permissões e disponibilidade do modelo."
+    elif status==404:
+        explanation="Modelo ou endpoint indisponível."
+    elif status>=500:
+        explanation="Falha temporária no provedor. Nenhuma repetição automática."
+    elif status==400:
+        explanation="A API rejeitou a solicitação. Confira o código de erro abaixo."
+    else:
+        explanation="Falha na geração; consulte o código do provedor."
+    return "API HTTP %s%s — %s"%(status,(" ("+code+")") if code else "",explanation)
+
 def full_body_scene(image_id):
     return image_id in (1,5,13) or "corpo inteiro" in SPECS[image_id]["scene"].lower()
 
@@ -348,12 +387,7 @@ def image_job(image_id, attempt_id, prompt, model, quality):
                 data={k:str(v) for k,v in body.items()},
                 files={"image":("reference.png",ref,"image/png")}, timeout=240)
         if response.status_code != 200:
-            code = response.status_code
-            try:
-                detail = response.json().get("error",{}).get("code") or response.json().get("error",{}).get("type")
-            except (ValueError, AttributeError):
-                detail = None
-            raise RuntimeError("API OpenAI HTTP " + str(code) + (" ("+str(detail)[:80]+")" if detail else ""))
+            raise RuntimeError(generation_error_message(response))
         result = response.json()
         generation_usage = result.get("usage")
         content = result["data"][0]["b64_json"]
@@ -370,8 +404,14 @@ def image_job(image_id, attempt_id, prompt, model, quality):
             tmp = FILES / (filename + ".tmp")
             converted.save(tmp, format="WEBP", quality=90, method=5)
             os.replace(tmp, FILES / filename)
+    except requests.exceptions.Timeout:
+        error="Tempo limite da API excedido; verifique consumo antes de repetir. Nenhuma repetição automática."
+    except requests.exceptions.ConnectionError:
+        error="Falha de conexão com a API; nenhuma repetição automática."
     except Exception as exc:
         error = str(exc)[:240]
+    if error:
+        app.logger.warning("Atlas image %s attempt %s failed: %s",image_id,attempt_id,error)
     if not error:
         try:
             audit = audit_image(FILES / filename, reference, prompt)
@@ -565,10 +605,13 @@ def start_attempt(image_id, batch_id=None):
                            "brachiocephalic trunk (splitting into right common carotid and right subclavian), left common carotid, left subclavian. "
                            "Show ascending and proximal descending aorta in continuity. Include enough margins around the arch and branch origins. "
                            "Heart only as subordinate context, not the central subject. Do not create a fourth direct arch branch, extra vessels or a full-body view.")
+            if image_id in CLINICAL_SCENE_DETAILS:
+                prompt += (" EXACT EDUCATIONAL SCENE REQUIREMENTS: "+CLINICAL_SCENE_DETAILS[image_id]+
+                           " Consistent Atlas style: deep violet background, centered composition, realistic organ-specific textures on a medical teaching model, soft studio light, readable structures, clean margins, no labels or text. Do not change the scene subject.")
             if full_body_scene(image_id):
                 prompt += " FINAL COMPOSITION CHECK: complete head, fingers and both feet visible, generous empty margins, no zoom or cropping. Do not enlarge the heart to show detail; retain whole-body scale."
             cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version,prompt_text,render_size) VALUES(?,?,?,?,?,?,?,?,?)",
-                             (image_id,utcnow(),"queued",model,quality,estimate,"manifest-v4",prompt,generation_size(image_id)))
+                             (image_id,utcnow(),"queued",model,quality,estimate,"manifest-v5" if image_id in CLINICAL_SCENE_DETAILS else "manifest-v4",prompt,generation_size(image_id)))
             attempt_id = cur.lastrowid
             reference_bytes = (DATA / "pilot-reference.png").read_bytes()
             snapshot = DATA / ("reference-attempt-%03d.png" % attempt_id)
