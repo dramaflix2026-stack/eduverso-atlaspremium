@@ -35,7 +35,7 @@ MANIFEST = json.loads((Path(__file__).parent / "atlas_manifest.json").read_text(
 SPECS = {x["id"]:x for x in MANIFEST}
 PILOT_IDS = {x["id"] for x in MANIFEST if x["pilot"]}
 assert len(SPECS)==276 and len(PILOT_IDS)==5
-INDIVIDUAL_IDS = PILOT_IDS | {2}  # One additional controlled validation scene.
+INDIVIDUAL_IDS = set(SPECS)
 VARIANTS = [
     ("Vista geral", "Representação macroscópica completa do tema, uma única composição anatômica."),
     ("Detalhe anatômico", "Close-up de estruturas relevantes, sem setas nem destaques textuais."),
@@ -86,7 +86,7 @@ def initialize():
             error TEXT
         )""")
         cols = {r[1] for r in db.execute("PRAGMA table_info(attempts)")}
-        for name, kind in [("audit_json","TEXT"),("filename","TEXT"),("reference_sha","TEXT"),("generation_usage","TEXT"),("prompt_version","TEXT"),("human_decision","TEXT")]:
+        for name, kind in [("audit_json","TEXT"),("filename","TEXT"),("reference_sha","TEXT"),("generation_usage","TEXT"),("prompt_version","TEXT"),("human_decision","TEXT"),("prompt_text","TEXT")]:
             if name not in cols:
                 db.execute("ALTER TABLE attempts ADD COLUMN "+name+" "+kind)
         db.execute("""CREATE TABLE IF NOT EXISTS pilot_batches (
@@ -113,7 +113,7 @@ def initialize():
         for spec in MANIFEST:
             db.execute("UPDATE images SET topic=?,variant=?,description=?,status=CASE WHEN status='blocked' THEN 'pending' ELSE status END WHERE id=?",
                        (spec["topic"],"Cena %02d"%spec["scene_index"],spec["scene"],spec["id"]))
-        db.execute("UPDATE images SET status='rejected',approved_at=NULL WHERE id=1 AND filename IS NOT NULL AND NOT EXISTS (SELECT 1 FROM attempts WHERE image_id=1 AND reference_sha IS NOT NULL AND prompt_version='manifest-v1')")
+        # Keep all previous decisions and files intact.
         # Recover historical file links without overwriting existing attempts.
         for row in db.execute("SELECT id,image_id FROM attempts WHERE status='completed' AND filename IS NULL").fetchall():
             filename="atlas_%03d_attempt_%03d.webp"%(row["image_id"],row["id"])
@@ -193,9 +193,9 @@ def state():
         )]
         used = db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(estimate_usd),0) AS budget FROM attempts").fetchone()
         audit_by_image = {}
-        history = [dict(r) for r in db.execute("SELECT id,image_id,model,quality,status,estimate_usd,filename,audit_json,generation_usage,started_at,prompt_version,human_decision FROM attempts ORDER BY id DESC")]
+        history = [dict(r) for r in db.execute("SELECT id,image_id,model,quality,status,estimate_usd,filename,audit_json,generation_usage,started_at,prompt_version,human_decision,prompt_text FROM attempts ORDER BY id DESC")]
         for attempt in history:
-            if attempt["prompt_version"]=="manifest-v1" and attempt["status"]=="completed" and attempt["image_id"] not in audit_by_image:
+            if attempt["status"]=="completed" and attempt["image_id"] not in audit_by_image:
                 audit_by_image[attempt["image_id"]]=json.loads(attempt["audit_json"]) if attempt["audit_json"] else None
         for attempt in history:
             attempt["file_available"]=bool(attempt["filename"] and (FILES / Path(attempt["filename"]).name).is_file())
@@ -204,6 +204,7 @@ def state():
             image["pilot"]=image["id"] in PILOT_IDS
             image["generation_allowed"]=image["id"] in INDIVIDUAL_IDS
             image["audit"]=audit_by_image.get(image["id"])
+            image["approved_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["human_decision"]=="approved" and a["file_available"]),None)
         audit=audit_by_image.get(PILOT_ID)
         batch = db.execute("SELECT * FROM pilot_batches ORDER BY id DESC LIMIT 1").fetchone()
         batch = dict(batch) if batch else None
@@ -211,7 +212,7 @@ def state():
     return jsonify(storage={"persistent_configured":DATA.resolve()==Path("/data").resolve(),"files_available":sum(1 for a in history if a["file_available"])}, batch=batch, images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
                    configured=configured, pilot_id=PILOT_ID, pilot_ids=sorted(PILOT_IDS), audit=audit, history=history, budget_limit_usd=float(os.environ.get("MAX_BUDGET_USD",".05")), next_reserve_usd=reserve_estimate(os.environ.get("IMAGE_MODEL","gpt-image-1-mini"),os.environ.get("IMAGE_QUALITY","medium")), reference_ready=(DATA / "pilot-reference.png").is_file(),
                    economical_pilot=(os.environ.get("IMAGE_MODEL","gpt-image-1-mini")=="gpt-image-1-mini" and os.environ.get("IMAGE_QUALITY","medium")=="medium"),
-                   max_attempts=int(os.environ.get("MAX_GENERATIONS_TOTAL","1")),
+                   max_attempts=None,
                    model=os.environ.get("IMAGE_MODEL", "gpt-image-1-mini"),
                    quality=os.environ.get("IMAGE_QUALITY", "medium"))
 
@@ -440,12 +441,10 @@ def generate():
     return start_attempt(image_id)
 
 def start_attempt(image_id, batch_id=None):
-    if image_id not in (PILOT_IDS if batch_id is not None else INDIVIDUAL_IDS):
+    if image_id not in INDIVIDUAL_IDS:
         return jsonify(error="Cena não autorizada"),403
     model = os.environ.get("IMAGE_MODEL", "gpt-image-1-mini")
     quality = os.environ.get("IMAGE_QUALITY", "medium")
-    max_attempts = max(0,int(os.environ.get("MAX_GENERATIONS_TOTAL","1")))
-    max_budget = max(0,float(os.environ.get("MAX_BUDGET_USD", ".05")))
     estimate = reserve_estimate(model,quality)
     if model != "gpt-image-1-mini" or quality != "medium":
         return jsonify(error="Piloto econômico: somente GPT Image 1 Mini em qualidade medium autorizado. Sem troca automática de modelo."), 403
@@ -459,13 +458,8 @@ def start_attempt(image_id, batch_id=None):
             record = db.execute("SELECT * FROM images WHERE id=?", (image_id,)).fetchone()
             if db.execute("SELECT 1 FROM attempts WHERE status='running'").fetchone():
                 return jsonify(error="Já existe uma geração em andamento"), 409
-            if db.execute("SELECT 1 FROM attempts WHERE image_id=? AND prompt_version='manifest-v1'",(image_id,)).fetchone():
-                return jsonify(error="Cena já testada nesta rodada; sem repetição automática"), 409
-            if record["status"] not in ("pending","failed","rejected","review"):
-                return jsonify(error="Imagem já gerada, em avaliação ou em processamento"), 409
-            attempts = db.execute("SELECT COUNT(*) AS cnt,COALESCE(SUM(estimate_usd),0) AS total FROM attempts").fetchone()
-            if attempts["cnt"] >= max_attempts or attempts["total"]+estimate > max_budget+0.0000001:
-                return jsonify(error="Limite de gerações ou orçamento reservado atingido"), 403
+            if record["status"] == "generating":
+                return jsonify(error="Imagem em processamento"),409
             spec = SPECS[image_id]
             prompt = (STYLE + " Premium medical CGI, deep saturated violet background, detailed organic textures, "
                       "selective blue-violet translucent anatomical context only where useful. "
@@ -474,13 +468,39 @@ def start_attempt(image_id, batch_id=None):
                       "System: "+spec["system_slug"]+". Topic: "+spec["topic"]+". Exact scene: "+spec["scene"]+
                       ". Render one scientifically plausible composition; prioritize the requested structures and scale. "
                       "Do not replace the requested subject with an isolated heart. No text, symbols, labels, arrows, logos, montage or unrelated organs.")
+            scene_lower=spec["scene"].lower()
+            prompt += (" Absolute priority: correct anatomical subject, topology and proportions over decorative detail. "
+                       "Crisp organic microtexture, realistic tissue colors, clear visual hierarchy, controlled depth, uniform dark violet background. "
+                       "Frame the required anatomical structures with 8-12% safe margins; only intentionally cut structures at the specified anatomical section. "
+                       "Do not mimic the reference composition or crop. No artificial neon glow, unrelated vessels or plastic mannequin appearance.")
+            if "corpo inteiro" in scene_lower:
+                prompt += " Full body head to toes, complete skull, hands, knees, ankles and feet, centered with visible empty margins above and below. Zoom out; never crop head or legs."
+            if image_id in (1,5,13):
+                prompt += " Use a restrained translucent body as context. Major vessels must follow actual anatomical routes and remain distinct from incidental background structures."
+            if image_id == 5:
+                prompt += " Depict superior and inferior vena cava entering the right atrium, jugular, subclavian, brachiocephalic, iliac and femoral veins; do not recolor an arterial tree blue."
+            if image_id == 9:
+                prompt += " Show pulmonary trunk from right ventricle to both lungs and pulmonary venous return from both lungs to left atrium; distinguish blue pulmonary arteries and red pulmonary veins."
+            if image_id == 13:
+                prompt += " Show systemic arterial outflow and venous return through actual tissue capillary beds; do not substitute a heart with disconnected decorative branches."
+            if image_id == 17:
+                prompt += " Cutaway showing SA node near superior vena cava/right atrial junction, AV node in inferior interatrial septum, His bundle and right/left bundle branches within interventricular septum, subendocardial Purkinje fibers; no surface lightning or coronary network as substitute."
+            prior=db.execute("SELECT audit_json FROM attempts WHERE image_id=? AND status='completed' AND audit_json IS NOT NULL ORDER BY id DESC LIMIT 1",(image_id,)).fetchone()
+            if prior:
+                try:
+                    report=json.loads(prior["audit_json"])
+                    feedback=[str(v)[:250] for v in (report.get("problemas_criticos",[])+report.get("melhorias",[]))[:6]]
+                    if feedback:
+                        prompt += " Previous visual review observations (correct only if consistent with the exact scene): "+"; ".join(feedback)
+                except (ValueError,TypeError):
+                    pass
             if image_id == 2:
                 prompt += (" Mandatory close-up: aortic arch as the dominant structure, with three distinct normal branches in anatomical order: "
                            "brachiocephalic trunk (splitting into right common carotid and right subclavian), left common carotid, left subclavian. "
                            "Show ascending and proximal descending aorta in continuity. Include enough margins around the arch and branch origins. "
                            "Heart only as subordinate context, not the central subject. Do not create a fourth direct arch branch, extra vessels or a full-body view.")
-            cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version) VALUES(?,?,?,?,?,?,?)",
-                             (image_id,utcnow(),"running",model,quality,estimate,"manifest-v1"))
+            cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version,prompt_text) VALUES(?,?,?,?,?,?,?,?)",
+                             (image_id,utcnow(),"running",model,quality,estimate,"manifest-v2",prompt))
             attempt_id = cur.lastrowid
             reference_bytes = (DATA / "pilot-reference.png").read_bytes()
             snapshot = DATA / ("reference-attempt-%03d.png" % attempt_id)
@@ -509,7 +529,7 @@ def run_pilot_batch(batch_id, ids):
                     raise RuntimeError(attempt["error"] or "Falha na geração")
                 audit=json.loads(attempt["audit_json"]) if attempt["audit_json"] else {}
                 if audit.get("status")=="error" or not audit:
-                    raise RuntimeError("Auditoria indisponível; lote interrompido sem repetir imagens")
+                    app.logger.warning("Auditoria indisponível para tentativa %s; imagem preservada",response.get_json()["attempt_id"])
         except Exception as exc:
             error=str(exc)[:240]
         finally:
@@ -532,13 +552,9 @@ def start_pilot():
         with connection() as db:
             if db.execute("SELECT 1 FROM pilot_batches WHERE status='running'").fetchone() or db.execute("SELECT 1 FROM attempts WHERE status='running'").fetchone():
                 return jsonify(error="Já existe uma execução"),409
-            tested={r[0] for r in db.execute("SELECT image_id FROM attempts WHERE prompt_version='manifest-v1'")}
-            ids=sorted(PILOT_IDS-tested)
-            if not ids:
-                return jsonify(error="Cinco cenas já testadas"),409
-            used=db.execute("SELECT COUNT(*),COALESCE(SUM(estimate_usd),0) FROM attempts").fetchone()
-            if used[0]+len(ids)>int(os.environ.get("MAX_GENERATIONS_TOTAL","1")) or used[1]+len(ids)*reserve_estimate(model,quality)>float(os.environ.get("MAX_BUDGET_USD",".05"))+0.0000001:
-                return jsonify(error="Orçamento ou tentativas insuficientes para o lote"),403
+            ids=(request.get_json(silent=True) or {}).get("ids")
+            if not isinstance(ids,list) or not ids or len(ids)>276 or any(type(i) is not int or i not in SPECS for i in ids):
+                return jsonify(error="Selecione cenas válidas para o lote"),400
             cur=db.execute("INSERT INTO pilot_batches(ids_json,status,started_at) VALUES(?,?,?)",(json.dumps(ids),"running",utcnow()))
             batch_id=cur.lastrowid
             db.commit()
@@ -549,24 +565,46 @@ def start_pilot():
 @require_auth
 def decision():
     if not csrf_ok():
-        return jsonify(error="Sessão inválida"), 403
-    payload = request.get_json(silent=True) or {}
-    image_id = payload.get("image_id")
-    choice = payload.get("decision")
-    if choice not in ("approved","rejected"):
-        return jsonify(error="Decisão inválida"), 400
-    with connection() as db:
-        row = db.execute("SELECT status FROM images WHERE id=?", (image_id,)).fetchone()
-        if not row or row["status"] != "review":
-            return jsonify(error="Imagem indisponível para avaliação"), 409
+        return jsonify(error="Sessão inválida"),403
+    payload=request.get_json(silent=True) or {}
+    attempt_id=payload.get("attempt_id")
+    choice=payload.get("decision")
+    if type(attempt_id) is not int or choice not in ("approved","rejected"):
+        return jsonify(error="Selecione uma versão válida"),400
+    if choice=="approved" and payload.get("review_confirmed") is not True:
+        return jsonify(error="Confirme a revisão humana da versão"),400
+    with LOCK, connection() as db:
+        row=db.execute("SELECT * FROM attempts WHERE id=? AND status='completed'",(attempt_id,)).fetchone()
+        if not row or not row["filename"] or not (FILES/Path(row["filename"]).name).is_file():
+            return jsonify(error="Versão indisponível"),404
+        image_id=row["image_id"]
         if choice=="approved":
-            latest=db.execute("SELECT audit_json FROM attempts WHERE image_id=? AND prompt_version='manifest-v1' AND status='completed' ORDER BY id DESC LIMIT 1",(image_id,)).fetchone()
-            if not latest or not latest["audit_json"] or json.loads(latest["audit_json"]).get("status")!="pass":
-                return jsonify(error="Aprovação bloqueada: auditoria visual precisa passar em todos os critérios; revisão científica continua obrigatória."), 409
-        db.execute("UPDATE images SET status=?,approved_at=? WHERE id=?",
-                   (choice,utcnow() if choice=="approved" else None,image_id))
-        db.execute("UPDATE attempts SET human_decision=? WHERE id=(SELECT MAX(id) FROM attempts WHERE image_id=? AND prompt_version='manifest-v1' AND status='completed')",(choice,image_id))
+            db.execute("UPDATE attempts SET human_decision=NULL WHERE image_id=? AND human_decision='approved'",(image_id,))
+        db.execute("UPDATE attempts SET human_decision=? WHERE id=?",(choice,attempt_id))
+        current=db.execute("SELECT filename,status FROM images WHERE id=?",(image_id,)).fetchone()
+        if current["filename"]==row["filename"] and current["status"]!="generating":
+            db.execute("UPDATE images SET status=?,approved_at=? WHERE id=?",(choice,utcnow() if choice=="approved" else None,image_id))
         db.commit()
+    return jsonify(ok=True)
+
+@app.post("/api/reference/from-attempt")
+@require_auth
+def reference_from_attempt():
+    if not csrf_ok():
+        return jsonify(error="Sessão inválida"),403
+    attempt_id=(request.get_json(silent=True) or {}).get("attempt_id")
+    with LOCK, connection() as db:
+        row=db.execute("SELECT filename FROM attempts WHERE id=? AND status='completed'",(attempt_id,)).fetchone()
+        if not row or not row["filename"]:
+            return jsonify(error="Versão indisponível"),404
+        try:
+            with Image.open(FILES/Path(row["filename"]).name) as im:
+                im.thumbnail((768,768))
+                tmp=DATA/"reference-selected.tmp"
+                im.convert("RGB").save(tmp,format="PNG")
+                os.replace(tmp,DATA/"pilot-reference.png")
+        except Exception:
+            return jsonify(error="Não foi possível usar esta referência"),400
     return jsonify(ok=True)
 
 @app.get("/api/export")
@@ -574,22 +612,25 @@ def decision():
 def export_approved():
     out=io.BytesIO()
     included=[]
-    with connection() as db, zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as archive:
-        for row in db.execute("SELECT id,filename FROM images WHERE status='approved'"):
-            spec=SPECS[row["id"]]
-            if not row["filename"]:
+    seen=set()
+    with connection() as db, zipfile.ZipFile(out,"w",zipfile.ZIP_STORED) as archive:
+        for row in db.execute("SELECT * FROM attempts WHERE status='completed' AND human_decision='approved' ORDER BY id DESC"):
+            image_id=row["image_id"]
+            if image_id in seen or not row["filename"]:
                 continue
-            path=FILES / Path(row["filename"]).name
+            path=FILES/Path(row["filename"]).name
             if not path.is_file():
                 continue
-            attempt=db.execute("SELECT audit_json,human_decision FROM attempts WHERE image_id=? AND filename=? AND prompt_version='manifest-v1' ORDER BY id DESC LIMIT 1",(row["id"],row["filename"])).fetchone()
-            if not attempt or attempt["human_decision"]!="approved" or not attempt["audit_json"] or json.loads(attempt["audit_json"]).get("status")!="pass":
-                continue
+            spec=dict(SPECS[image_id])
+            spec["approved_attempt_id"]=row["id"]
+            spec["audit"]=json.loads(row["audit_json"]) if row["audit_json"] else None
             archive.write(path,spec["destination"])
             included.append(spec)
+            seen.add(image_id)
         archive.writestr("manifest.json",json.dumps(included,ensure_ascii=False,indent=2))
+        archive.writestr("LEIA-ME.txt","Versões selecionadas por revisão humana. Auditoria de IA é apenas auxiliar; confirmar precisão anatômica e coordenadas de marcadores antes da publicação.")
     if not included:
-        return jsonify(error="Nenhuma imagem aprovada para exportação"),409
+        return jsonify(error="Nenhuma versão aprovada para exportação"),409
     out.seek(0)
     return send_file(out,mimetype="application/zip",as_attachment=True,download_name="atlas-premium-aprovadas.zip")
 
