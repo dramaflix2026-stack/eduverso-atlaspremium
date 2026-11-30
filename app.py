@@ -113,6 +113,15 @@ def initialize():
             db.execute("UPDATE images SET topic=?,variant=?,description=?,status=CASE WHEN status='blocked' THEN 'pending' ELSE status END WHERE id=?",
                        (spec["topic"],"Cena %02d"%spec["scene_index"],spec["scene"],spec["id"]))
         db.execute("UPDATE images SET status='rejected',approved_at=NULL WHERE id=1 AND filename IS NOT NULL AND NOT EXISTS (SELECT 1 FROM attempts WHERE image_id=1 AND reference_sha IS NOT NULL AND prompt_version='manifest-v1')")
+        # Recover historical file links without overwriting existing attempts.
+        for row in db.execute("SELECT id,image_id FROM attempts WHERE status='completed' AND filename IS NULL").fetchall():
+            filename="atlas_%03d_attempt_%03d.webp"%(row["image_id"],row["id"])
+            if not (FILES / filename).is_file():
+                first=db.execute("SELECT MIN(id) FROM attempts WHERE image_id=? AND status='completed'",(row["image_id"],)).fetchone()[0]
+                legacy="atlas_%03d.webp"%row["image_id"]
+                filename=legacy if row["id"]==first and (FILES / legacy).is_file() else None
+            if filename:
+                db.execute("UPDATE attempts SET filename=? WHERE id=?",(filename,row["id"]))
         # A restart never resends a paid request. Mark only stale jobs.
         db.execute("UPDATE attempts SET status='interrupted',finished_at=?,error='Execução interrompida; verifique consumo antes de repetir' WHERE status='running' AND datetime(started_at)<datetime('now','-15 minutes')",(utcnow(),))
         db.execute("UPDATE images SET status='failed',last_error='Execução interrompida; sem repetição automática' WHERE status='generating' AND NOT EXISTS (SELECT 1 FROM attempts WHERE image_id=images.id AND status='running')")
@@ -187,6 +196,8 @@ def state():
         for attempt in history:
             if attempt["prompt_version"]=="manifest-v1" and attempt["status"]=="completed" and attempt["image_id"] not in audit_by_image:
                 audit_by_image[attempt["image_id"]]=json.loads(attempt["audit_json"]) if attempt["audit_json"] else None
+        for attempt in history:
+            attempt["file_available"]=bool(attempt["filename"] and (FILES / Path(attempt["filename"]).name).is_file())
         for image in images:
             image["destination"]=SPECS[image["id"]]["destination"]
             image["pilot"]=image["id"] in PILOT_IDS
@@ -195,7 +206,7 @@ def state():
         batch = db.execute("SELECT * FROM pilot_batches ORDER BY id DESC LIMIT 1").fetchone()
         batch = dict(batch) if batch else None
     configured = bool(os.environ.get("OPENAI_API_KEY"))
-    return jsonify(batch=batch, images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
+    return jsonify(storage={"persistent_configured":DATA.resolve()==Path("/data").resolve(),"files_available":sum(1 for a in history if a["file_available"])}, batch=batch, images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
                    configured=configured, pilot_id=PILOT_ID, pilot_ids=sorted(PILOT_IDS), audit=audit, history=history, budget_limit_usd=float(os.environ.get("MAX_BUDGET_USD",".05")), next_reserve_usd=reserve_estimate(os.environ.get("IMAGE_MODEL","gpt-image-1-mini"),os.environ.get("IMAGE_QUALITY","medium")), reference_ready=(DATA / "pilot-reference.png").is_file(),
                    economical_pilot=(os.environ.get("IMAGE_MODEL","gpt-image-1-mini")=="gpt-image-1-mini" and os.environ.get("IMAGE_QUALITY","medium")=="medium"),
                    max_attempts=int(os.environ.get("MAX_GENERATIONS_TOTAL","1")),
@@ -336,7 +347,32 @@ def attempt_preview(attempt_id):
     path=FILES / Path(row["filename"]).name
     if not path.is_file():
         abort(404)
-    return send_file(path,mimetype="image/webp")
+    return send_file(path,mimetype="image/webp",as_attachment=request.args.get("download")=="1",download_name=path.name)
+
+@app.get("/api/export/tests")
+@require_auth
+def export_tests():
+    out=io.BytesIO()
+    included=[]
+    with connection() as db, zipfile.ZipFile(out,"w",zipfile.ZIP_STORED) as archive:
+        for row in db.execute("SELECT id,image_id,filename,model,quality,audit_json,human_decision,started_at,prompt_version FROM attempts WHERE status='completed' AND filename IS NOT NULL ORDER BY id"):
+            path=FILES / Path(row["filename"]).name
+            if not path.is_file():
+                continue
+            spec=SPECS[row["image_id"]]
+            entry=dict(row)
+            entry["audit"]=json.loads(entry.pop("audit_json")) if row["audit_json"] else None
+            entry.pop("audit_json",None)
+            entry["archive_path"]="testes/"+spec["system_slug"]+"/"+str(row["id"]).zfill(3)+"-"+spec["filename"]
+            entry["scene"]=spec["scene"]
+            archive.write(path,entry["archive_path"])
+            included.append(entry)
+        archive.writestr("manifest-testes.json",json.dumps(included,ensure_ascii=False,indent=2))
+        archive.writestr("LEIA-ME.txt","Imagens de teste, incluindo versões reprovadas. Não publicar como material aprovado sem revisão científica.")
+    if not included:
+        return jsonify(error="Nenhuma geração armazenada para exportação"),409
+    out.seek(0)
+    return send_file(out,mimetype="application/zip",as_attachment=True,download_name="atlas-premium-testes.zip")
 
 @app.post("/api/reference/default")
 @require_auth
