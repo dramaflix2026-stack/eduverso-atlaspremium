@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from functools import wraps
 import requests
 from PIL import Image
+import anatomy_mesh_render as mesh_render
 from flask import Flask, request, jsonify, send_file, render_template, redirect, session, abort
 
 app = Flask(__name__)
@@ -209,6 +210,8 @@ def state():
             image["generation_allowed"]=image["id"] in INDIVIDUAL_IDS
             image["render_size"]=generation_size(image["id"])
             image["clinical_scene"]=image["id"] in CLINICAL_SCENE_DETAILS
+            image["mesh_render_available"]=image["id"] in mesh_render.MESHES
+            image["mesh_upload_available"]=image["id"]==184
             image["audit"]=audit_by_image.get(image["id"])
             image["active_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["status"] in ("queued","running")),None)
             image["approved_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["human_decision"]=="approved" and a["file_available"]),None)
@@ -703,6 +706,75 @@ def decision():
         db.commit()
     return jsonify(ok=True)
 
+def mesh_job(image_id, attempt_id, angle, raw):
+    filename=None
+    error=None
+    try:
+        with connection() as db:
+            changed=db.execute("UPDATE attempts SET status='running' WHERE id=? AND status='queued'",(attempt_id,)).rowcount
+            if not changed:
+                return
+            db.execute("UPDATE images SET status='generating' WHERE id=?",(image_id,))
+            db.commit()
+        if raw is None:
+            im=mesh_render.render_scene(image_id, DATA/"anatomy-mesh-cache",angle)
+        else:
+            im=mesh_render.render_meshes([(mesh_render.read_stl(raw),(199,143,139))],image_id,angle)
+        filename="atlas_%03d_attempt_%03d.webp"%(image_id,attempt_id)
+        tmp=FILES/(filename+".tmp")
+        im.save(tmp,format="WEBP",quality=94,method=5)
+        os.replace(tmp,FILES/filename)
+    except Exception as exc:
+        error=("Renderização 3D: "+str(exc))[:220]
+        app.logger.warning("Atlas mesh %s attempt %s failed: %s",image_id,attempt_id,error)
+    with connection() as db:
+        if error:
+            db.execute("UPDATE images SET status='failed',last_error=? WHERE id=?",(error,image_id))
+        else:
+            db.execute("UPDATE images SET status='review',filename=?,generated_at=?,last_error=NULL WHERE id=?",(filename,utcnow(),image_id))
+        db.execute("UPDATE attempts SET status=?,finished_at=?,filename=?,error=? WHERE id=?",("failed" if error else "completed",utcnow(),None if error else filename,error,attempt_id))
+        db.commit()
+
+@app.post("/api/render-anatomy")
+@require_auth
+def render_anatomy():
+    if not csrf_ok():
+        return jsonify(error="Sessão inválida"),403
+    raw=None
+    try:
+        if request.is_json:
+            payload=request.get_json(silent=True) or {}
+            image_id=payload.get("image_id")
+            angle=float(payload.get("angle",0))
+            if type(image_id) is not int or image_id not in mesh_render.MESHES:
+                return jsonify(error="Malha de referência não cadastrada para esta cena"),400
+            meta=mesh_render.metadata()
+        else:
+            image_id=int(request.form.get("image_id",""))
+            angle=float(request.form.get("angle",0))
+            file=request.files.get("mesh")
+            source=request.form.get("source","").strip()[:500]
+            author=request.form.get("author","").strip()[:250]
+            license_text=request.form.get("license","").strip()[:250]
+            if image_id!=184 or not file or not source or not author or not license_text or request.form.get("rights_confirmed")!="yes":
+                return jsonify(error="Informe malha didática adulta, fonte, autoria, licença e autorização comercial"),400
+            raw=file.read(8*1024*1024)
+            mesh_render.read_stl(raw)
+            meta={"source":source,"author":author,"license":license_text,"modifications":"Renderização de malha didática adulta com material e fundo violeta; confirmar anatomia e licença antes da publicação."}
+        if not -180<=angle<=180:
+            return jsonify(error="Ângulo inválido"),400
+    except (ValueError,TypeError):
+        return jsonify(error="Malha STL binária ou parâmetros inválidos"),400
+    with LOCK, connection() as db:
+        if db.execute("SELECT 1 FROM attempts WHERE image_id=? AND status IN ('queued','running')",(image_id,)).fetchone():
+            return jsonify(error="Esta cena já está na fila ou em geração"),409
+        cur=db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version,prompt_text,render_size) VALUES(?,?,?,?,?,?,?,?,?)",(image_id,utcnow(),"queued","render 3D anatômico","1024",0,"licensed-mesh",json.dumps(meta,ensure_ascii=False),"1024x1024"))
+        aid=cur.lastrowid
+        db.execute("UPDATE images SET status='queued',last_error=NULL WHERE id=?",(image_id,))
+        db.commit()
+    GENERATION_POOL.submit(mesh_job,image_id,aid,angle,raw)
+    return jsonify(ok=True,attempt_id=aid),202
+
 @app.post("/api/import-image")
 @require_auth
 def import_image():
@@ -778,9 +850,9 @@ def export_approved():
                 continue
             spec=dict(SPECS[image_id])
             spec["approved_attempt_id"]=row["id"]
-            if row["prompt_version"]=="licensed-import":
+            if row["prompt_version"] in ("licensed-import","licensed-mesh"):
                 spec["attribution"]=json.loads(row["prompt_text"])
-                spec["attribution"]["modifications"]="Conversão para WebP; redimensionamento quando necessário."
+                spec["attribution"].setdefault("modifications","Conversão para WebP; redimensionamento quando necessário.")
             spec["audit"]=json.loads(row["audit_json"]) if row["audit_json"] else None
             archive.write(path,spec["destination"])
             included.append(spec)
@@ -788,7 +860,7 @@ def export_approved():
         archive.writestr("manifest.json",json.dumps(included,ensure_ascii=False,indent=2))
         credits=[x["destination"]+" | "+x["attribution"]["author"]+" | "+x["attribution"]["license"]+" | "+x["attribution"]["source"]+" | "+x["attribution"]["modifications"] for x in included if "attribution" in x]
         if credits:
-            archive.writestr("CREDITOS.txt","\\n".join(credits)+"\\n")
+            archive.writestr("CREDITOS.txt","\n".join(credits)+"\n")
         archive.writestr("LEIA-ME.txt","Versões selecionadas por revisão humana. Auditoria de IA é apenas auxiliar; confirmar precisão anatômica e coordenadas de marcadores antes da publicação.")
     if not included:
         return jsonify(error="Nenhuma versão aprovada para exportação"),409
