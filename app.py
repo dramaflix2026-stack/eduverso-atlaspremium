@@ -244,7 +244,7 @@ def audit_image(path, reference, prompt):
         "Você é um revisor visual rigoroso de ilustrações anatômicas para ensino superior. "
         "Primeira imagem: referência estética, NÃO uma fonte de verdade anatômica. Segunda: candidata. "
         "Avalie somente evidências visíveis. Não invente precisão científica nem considere beleza prova de anatomia correta. "
-        "Avalie correspondencia_tema separadamente: 10 somente se a cena exata pedida e suas estruturas principais estiverem visíveis. Se a referência aparecer no lugar do tema, nota 0 e problema crítico. Notas inteiras de 0 a 10 por critério; 9 exige padrão premium, sem defeitos materiais visíveis. "
+        "Avalie correspondencia_tema separadamente: 10 somente se a cena exata pedida e suas estruturas principais estiverem visíveis. Se a referência aparecer no lugar do tema, nota 0 e problema crítico. Notas inteiras de 0 a 10 por critério; 10 exige padrão premium, sem defeitos materiais visíveis; 9 indica pequenas melhorias ainda possíveis. Avalie textura orgânica, diferenciação de tecidos e volume anatômico, não apenas beleza ou saturação. "
         "Reprove manequim cinza, baixa textura, vasos inventados/duplicados, ausência de estruturas essenciais, "
         "Tema incorreto, estruturas faltantes, origens ou conexões incoerentes, recortes indevidos, texto, marcações ou artefatos. "
         "Se a cena pede corpo inteiro, inspecione explicitamente cabeça, dedos das mãos e ambos os pés. Se qualquer um estiver cortado ou ausente, enquadramento no máximo 3 e correspondencia_tema no máximo 6, com problema crítico. Qualquer incerteza anatômica importante deve constar em problemas_criticos. "
@@ -269,10 +269,23 @@ def audit_image(path, reference, prompt):
             raise ValueError("Relatório inválido")
         parsed[field]=[v[:400] for v in parsed[field]][:12]
     parsed["nota_geral"]=round(sum(notes.values())/len(notes),2)
-    parsed["status"]="pass" if min(notes.values())>=9 and notes["correspondencia_tema"]==10 and not parsed["problemas_criticos"] else "fail"
+    parsed["status"]="pass" if min(notes.values())==10 and not parsed["problemas_criticos"] else "fail"
     parsed["model"]=body["model"]
     parsed["usage"]=result.get("usage",{})
     return parsed
+
+# Rendering guidance is subordinate to each exact manifest scene.
+SYSTEM_FINISH = {
+    "cardiovascular": "Vessels have realistic cylindrical volume, subtle wall microtexture, smooth natural branching and gradual caliber changes. Use red for oxygenated and blue for deoxygenated blood where the scene requires both; pulmonary arteries and veins follow their actual oxygenation. Cardiac tissue has fine myocardial fibers, visible coronary grooves and restrained epicardial fat when visible, never a smooth red balloon.",
+    "respiratorio": "Show soft organic pulmonary parenchyma, appropriate cartilage and mucosal surfaces. Distinguish airways from vessels; preserve correct lobar and segmental organization where relevant.",
+    "digestorio": "Use natural moist mucosal textures, smooth muscle layers, organ-specific surface morphology and subtle tissue color variation. Show lumens and wall layers only as appropriate to the specified scene.",
+    "urinario": "Differentiate renal cortex, medulla, collecting structures, vascular lumens and urothelial surfaces where applicable. Preserve anatomical continuity and microscopic scale.",
+    "endocrino": "Preserve gland-specific morphology, lobulation and tissue texture. Use localized contrast to identify the requested gland without inventing extra glands or overstating size.",
+    "linfatico": "Clearly differentiate lymphatic vessels, nodes and surrounding structures. Restrained green accent for lymphatics when helpful, not neon. Keep cellular and macroscopic scales separate.",
+    "reprodutor": "Clinical nonsexual anatomical illustration; precise organ topology, tissue layers and proportional relationships. Use only structures relevant to the specified scene.",
+    "tegumentar": "Use coherent skin layers, realistic collagen, adipose tissue and organ-specific microtexture. Preserve the relative depth of appendages and receptors where relevant.",
+    "sentidos": "Use precise sensory organ topology, realistic translucent structures and clearly differentiated neural pathways. Preserve the intended section plane and scale."
+}
 
 def full_body_scene(image_id):
     return image_id in (1,5,13) or "corpo inteiro" in SPECS[image_id]["scene"].lower()
@@ -283,13 +296,19 @@ def generation_size(image_id):
 def square_without_crop(im):
     # Preserve the complete portrait and extend only its outer background columns.
     im=im.convert("RGB")
-    im.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+    im.thumbnail((940,940),Image.Resampling.LANCZOS)
     w,h=im.size
     if (w,h)==(1024,1024):
         return im
     x=(1024-w)//2
     y=(1024-h)//2
     canvas=Image.new("RGB",(1024,1024),im.getpixel((0,0)))
+    # Fill outer margins using background-only corner colors, not subject pixels.
+    if y:
+        canvas.paste(Image.new("RGB",(1024,y),im.getpixel((0,0))),(0,0))
+    bottom=1024-y-h
+    if bottom:
+        canvas.paste(Image.new("RGB",(1024,bottom),im.getpixel((0,h-1))),(0,y+h))
     if x:
         canvas.paste(im.crop((0,0,1,h)).resize((x,h)),(0,y))
     right=1024-x-w
@@ -492,8 +511,12 @@ def start_attempt(image_id, batch_id=None):
                       "The following scene is mandatory and overrides the reference subject. "
                       "System: "+spec["system_slug"]+". Topic: "+spec["topic"]+". Exact scene: "+spec["scene"]+
                       ". Render one scientifically plausible composition; prioritize the requested structures and scale. "
-                      "Do not replace the requested subject with an isolated heart. No text, symbols, labels, arrows, logos, montage or unrelated organs.")
+                      "Never substitute the requested subject with the reference subject. No text, symbols, labels, arrows, logos, montage or unrelated organs.")
             scene_lower=spec["scene"].lower()
+            prompt += " "+SYSTEM_FINISH.get(spec["system_slug"],"")
+            prompt += (" Premium finish: finely resolved organic surface texture, anatomically coherent internal volume, soft studio lighting, "
+                       "gentle ambient occlusion and crisp structure boundaries. Use controlled highlights, not glossy plastic or neon. "
+                       "Readability at atlas thumbnail scale; no gratuitous tiny branches or invented textures. Keep the entire requested scene in focus.")
             prompt += (" Absolute priority: correct anatomical subject, topology and proportions over decorative detail. "
                        "Crisp organic microtexture, realistic tissue colors, clear visual hierarchy, controlled depth, uniform dark violet background. "
                        "Frame the required anatomical structures with 8-12% safe margins; only intentionally cut structures at the specified anatomical section. "
@@ -507,7 +530,10 @@ def start_attempt(image_id, batch_id=None):
                           "The reference is for color and materials only, never its close-up framing. "
                           +prompt)
             if image_id == 1:
-                prompt += " Include cranial arterial supply, carotids, subclavians, aortic arch, abdominal aortic bifurcation, iliac, femoral, popliteal and tibial arteries continuing to both feet. Avoid an oversized heart or decorative capillary mesh."
+                prompt += (" Include cranial arterial supply, carotids, subclavians, the three usual aortic arch branches, brachial, radial and ulnar arteries, "
+                           "abdominal aortic bifurcation, iliac, femoral, popliteal and tibial arteries continuing to both feet. "
+                           "The heart is anatomically proportional in the mediastinum; visible myocardial fiber texture, subtle epicardial fat and major coronary grooves, not a featureless red shape. "
+                           "Use natural red arterial tissue with subtle specular highlights and a faint translucent blue-violet body outline. Avoid an oversized heart or decorative capillary mesh.")
             if image_id in (1,5,13):
                 prompt += " Use a restrained translucent body as context. Major vessels must follow actual anatomical routes and remain distinct from incidental background structures."
             if image_id == 5:
@@ -532,8 +558,10 @@ def start_attempt(image_id, batch_id=None):
                            "brachiocephalic trunk (splitting into right common carotid and right subclavian), left common carotid, left subclavian. "
                            "Show ascending and proximal descending aorta in continuity. Include enough margins around the arch and branch origins. "
                            "Heart only as subordinate context, not the central subject. Do not create a fourth direct arch branch, extra vessels or a full-body view.")
+            if full_body_scene(image_id):
+                prompt += " FINAL COMPOSITION CHECK: complete head, fingers and both feet visible, generous empty margins, no zoom or cropping. Do not enlarge the heart to show detail; retain whole-body scale."
             cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version,prompt_text,render_size) VALUES(?,?,?,?,?,?,?,?,?)",
-                             (image_id,utcnow(),"running",model,quality,estimate,"manifest-v3",prompt,generation_size(image_id)))
+                             (image_id,utcnow(),"running",model,quality,estimate,"manifest-v4",prompt,generation_size(image_id)))
             attempt_id = cur.lastrowid
             reference_bytes = (DATA / "pilot-reference.png").read_bytes()
             snapshot = DATA / ("reference-attempt-%03d.png" % attempt_id)
