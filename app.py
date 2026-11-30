@@ -8,6 +8,7 @@ import base64
 import sqlite3
 import hashlib
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import zipfile
 from pathlib import Path
 from datetime import datetime, timezone
@@ -30,6 +31,9 @@ FILES = DATA / "images"
 FILES.mkdir(parents=True, exist_ok=True)
 DB = DATA / "studio.sqlite3"
 LOCK = threading.Lock()
+# Accept any number of user-requested scenes; bound only concurrent API calls.
+PARALLEL_WORKERS = 4
+GENERATION_POOL = ThreadPoolExecutor(max_workers=PARALLEL_WORKERS, thread_name_prefix='atlas-image')
 PILOT_ID = 1
 MANIFEST = json.loads((Path(__file__).parent / "atlas_manifest.json").read_text(encoding="utf-8"))
 SPECS = {x["id"]:x for x in MANIFEST}
@@ -123,10 +127,10 @@ def initialize():
                 filename=legacy if row["id"]==first and (FILES / legacy).is_file() else None
             if filename:
                 db.execute("UPDATE attempts SET filename=? WHERE id=?",(filename,row["id"]))
-        # A restart never resends a paid request. Mark only stale jobs.
-        db.execute("UPDATE attempts SET status='interrupted',finished_at=?,error='Execução interrompida; verifique consumo antes de repetir' WHERE status='running' AND datetime(started_at)<datetime('now','-15 minutes')",(utcnow(),))
-        db.execute("UPDATE images SET status='failed',last_error='Execução interrompida; sem repetição automática' WHERE status='generating' AND NOT EXISTS (SELECT 1 FROM attempts WHERE image_id=images.id AND status='running')")
-        db.execute("UPDATE pilot_batches SET status='stopped',finished_at=?,error='Execução interrompida; consulte histórico' WHERE status='running' AND datetime(started_at)<datetime('now','-45 minutes') AND NOT EXISTS (SELECT 1 FROM attempts WHERE status='running')",(utcnow(),))
+        # The service runs one Gunicorn worker. Never resend a paid job after restart.
+        db.execute("UPDATE attempts SET status='interrupted',finished_at=?,error='Execução interrompida pelo reinício; gere novamente se desejar' WHERE status IN ('queued','running')",(utcnow(),))
+        db.execute("UPDATE images SET status='failed',last_error='Execução interrompida pelo reinício; versões anteriores preservadas' WHERE status IN ('queued','generating')")
+        db.execute("UPDATE pilot_batches SET status='stopped',finished_at=?,error='Execução interrompida pelo reinício; sem repetição automática' WHERE status='running'",(utcnow(),))
         db.commit()
 
 initialize()
@@ -205,12 +209,13 @@ def state():
             image["generation_allowed"]=image["id"] in INDIVIDUAL_IDS
             image["render_size"]=generation_size(image["id"])
             image["audit"]=audit_by_image.get(image["id"])
+            image["active_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["status"] in ("queued","running")),None)
             image["approved_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["human_decision"]=="approved" and a["file_available"]),None)
         audit=audit_by_image.get(PILOT_ID)
         batch = db.execute("SELECT * FROM pilot_batches ORDER BY id DESC LIMIT 1").fetchone()
         batch = dict(batch) if batch else None
     configured = bool(os.environ.get("OPENAI_API_KEY"))
-    return jsonify(storage={"persistent_configured":DATA.resolve()==Path("/data").resolve(),"files_available":sum(1 for a in history if a["file_available"])}, batch=batch, images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
+    return jsonify(parallel_workers=PARALLEL_WORKERS, active_count=sum(1 for a in history if a["status"]=="running"), queued_count=sum(1 for a in history if a["status"]=="queued"), storage={"persistent_configured":DATA.resolve()==Path("/data").resolve(),"files_available":sum(1 for a in history if a["file_available"])}, batch=batch, images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
                    configured=configured, pilot_id=PILOT_ID, pilot_ids=sorted(PILOT_IDS), audit=audit, history=history, budget_limit_usd=float(os.environ.get("MAX_BUDGET_USD",".05")), next_reserve_usd=reserve_estimate(os.environ.get("IMAGE_MODEL","gpt-image-1-mini"),os.environ.get("IMAGE_QUALITY","medium")), reference_ready=(DATA / "pilot-reference.png").is_file(),
                    economical_pilot=(os.environ.get("IMAGE_MODEL","gpt-image-1-mini")=="gpt-image-1-mini" and os.environ.get("IMAGE_QUALITY","medium")=="medium"),
                    max_attempts=None,
@@ -318,6 +323,12 @@ def square_without_crop(im):
     return canvas
 
 def image_job(image_id, attempt_id, prompt, model, quality):
+    with connection() as db:
+        changed=db.execute("UPDATE attempts SET status='running' WHERE id=? AND status='queued'",(attempt_id,)).rowcount
+        if not changed:
+            return
+        db.execute("UPDATE images SET status='generating' WHERE id=?",(image_id,))
+        db.commit()
     error = None
     filename = None
     audit = None
@@ -495,15 +506,11 @@ def start_attempt(image_id, batch_id=None):
     with LOCK:
         with connection() as db:
             active_batch = db.execute("SELECT id FROM pilot_batches WHERE status='running'").fetchone()
-            if active_batch and active_batch["id"]!=batch_id:
-                return jsonify(error="Piloto em execução no servidor"),409
             if batch_id is not None and (not active_batch or active_batch["id"]!=batch_id):
                 return jsonify(error="Lote não está ativo"),409
             record = db.execute("SELECT * FROM images WHERE id=?", (image_id,)).fetchone()
-            if db.execute("SELECT 1 FROM attempts WHERE status='running'").fetchone():
-                return jsonify(error="Já existe uma geração em andamento"), 409
-            if record["status"] == "generating":
-                return jsonify(error="Imagem em processamento"),409
+            if db.execute("SELECT 1 FROM attempts WHERE image_id=? AND status IN ('queued','running')",(image_id,)).fetchone():
+                return jsonify(error="Esta cena já está na fila ou em geração; selecione outra"),409
             spec = SPECS[image_id]
             prompt = (STYLE + " Premium medical CGI, deep saturated violet background, detailed organic textures, "
                       "selective blue-violet translucent anatomical context only where useful. "
@@ -561,19 +568,18 @@ def start_attempt(image_id, batch_id=None):
             if full_body_scene(image_id):
                 prompt += " FINAL COMPOSITION CHECK: complete head, fingers and both feet visible, generous empty margins, no zoom or cropping. Do not enlarge the heart to show detail; retain whole-body scale."
             cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version,prompt_text,render_size) VALUES(?,?,?,?,?,?,?,?,?)",
-                             (image_id,utcnow(),"running",model,quality,estimate,"manifest-v4",prompt,generation_size(image_id)))
+                             (image_id,utcnow(),"queued",model,quality,estimate,"manifest-v4",prompt,generation_size(image_id)))
             attempt_id = cur.lastrowid
             reference_bytes = (DATA / "pilot-reference.png").read_bytes()
             snapshot = DATA / ("reference-attempt-%03d.png" % attempt_id)
             snapshot.write_bytes(reference_bytes)
             db.execute("UPDATE attempts SET reference_sha=? WHERE id=?",(hashlib.sha256(reference_bytes).hexdigest(),attempt_id))
-            db.execute("UPDATE images SET status='generating',prompt=?,model=?,quality=?,last_error=NULL WHERE id=?",
+            db.execute("UPDATE images SET status='queued',prompt=?,model=?,quality=?,last_error=NULL WHERE id=?",
                        (prompt,model,quality,image_id))
             db.commit()
-    if batch_id is None:
-        threading.Thread(target=image_job,args=(image_id,attempt_id,prompt,model,quality),daemon=True).start()
-    else:
-        image_job(image_id,attempt_id,prompt,model,quality)
+    future=GENERATION_POOL.submit(image_job,image_id,attempt_id,prompt,model,quality)
+    if batch_id is not None:
+        future.result()
     return jsonify(ok=True, image_id=image_id, attempt_id=attempt_id), 202
 
 def run_pilot_batch(batch_id, ids):
@@ -582,6 +588,8 @@ def run_pilot_batch(batch_id, ids):
         try:
             for image_id in ids:
                 response, status = start_attempt(image_id,batch_id)
+                if status == 409 and "fila ou em geração" in response.get_json().get("error",""):
+                    continue
                 if status != 202:
                     raise RuntimeError(response.get_json().get("error","Geração bloqueada"))
                 with connection() as db:
@@ -611,11 +619,15 @@ def start_pilot():
         return jsonify(error="Modelo econômico não autorizado"),403
     with LOCK:
         with connection() as db:
-            if db.execute("SELECT 1 FROM pilot_batches WHERE status='running'").fetchone() or db.execute("SELECT 1 FROM attempts WHERE status='running'").fetchone():
+            if db.execute("SELECT 1 FROM pilot_batches WHERE status='running'").fetchone():
                 return jsonify(error="Já existe uma execução"),409
             ids=(request.get_json(silent=True) or {}).get("ids")
             if not isinstance(ids,list) or not ids or len(ids)>276 or any(type(i) is not int or i not in SPECS for i in ids):
                 return jsonify(error="Selecione cenas válidas para o lote"),400
+            active_ids={r[0] for r in db.execute("SELECT image_id FROM attempts WHERE status IN ('queued','running')")}
+            ids=[i for i in dict.fromkeys(ids) if i not in active_ids]
+            if not ids:
+                return jsonify(error="Todas as cenas escolhidas já estão na fila ou em geração"),409
             cur=db.execute("INSERT INTO pilot_batches(ids_json,status,started_at) VALUES(?,?,?)",(json.dumps(ids),"running",utcnow()))
             batch_id=cur.lastrowid
             db.commit()
@@ -643,7 +655,7 @@ def decision():
             db.execute("UPDATE attempts SET human_decision=NULL WHERE image_id=? AND human_decision='approved'",(image_id,))
         db.execute("UPDATE attempts SET human_decision=? WHERE id=?",(choice,attempt_id))
         current=db.execute("SELECT filename,status FROM images WHERE id=?",(image_id,)).fetchone()
-        if current["filename"]==row["filename"] and current["status"]!="generating":
+        if current["filename"]==row["filename"] and current["status"] not in ("queued","generating"):
             db.execute("UPDATE images SET status=?,approved_at=? WHERE id=?",(choice,utcnow() if choice=="approved" else None,image_id))
         db.commit()
     return jsonify(ok=True)
