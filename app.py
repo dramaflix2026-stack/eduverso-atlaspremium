@@ -837,6 +837,7 @@ def reference_from_attempt():
 @app.get("/api/export")
 @require_auth
 def export_approved():
+    flat=request.args.get("flat")=="1"
     out=io.BytesIO()
     included=[]
     seen=set()
@@ -854,7 +855,8 @@ def export_approved():
                 spec["attribution"]=json.loads(row["prompt_text"])
                 spec["attribution"].setdefault("modifications","Conversão para WebP; redimensionamento quando necessário.")
             spec["audit"]=json.loads(row["audit_json"]) if row["audit_json"] else None
-            archive.write(path,spec["destination"])
+            spec["upload_name"]="%03d.webp"%image_id
+            archive.write(path,spec["upload_name"] if flat else spec["destination"])
             included.append(spec)
             seen.add(image_id)
         archive.writestr("manifest.json",json.dumps(included,ensure_ascii=False,indent=2))
@@ -865,7 +867,7 @@ def export_approved():
     if not included:
         return jsonify(error="Nenhuma versão aprovada para exportação"),409
     out.seek(0)
-    return send_file(out,mimetype="application/zip",as_attachment=True,download_name="atlas-premium-aprovadas.zip")
+    return send_file(out,mimetype="application/zip",as_attachment=True,download_name="atlas-upload.zip" if flat else "atlas-premium-aprovadas.zip")
 
 @app.get("/api/image/<int:image_id>")
 @require_auth
