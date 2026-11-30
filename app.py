@@ -86,7 +86,7 @@ def initialize():
             error TEXT
         )""")
         cols = {r[1] for r in db.execute("PRAGMA table_info(attempts)")}
-        for name, kind in [("audit_json","TEXT"),("filename","TEXT"),("reference_sha","TEXT"),("generation_usage","TEXT"),("prompt_version","TEXT"),("human_decision","TEXT"),("prompt_text","TEXT")]:
+        for name, kind in [("audit_json","TEXT"),("filename","TEXT"),("reference_sha","TEXT"),("generation_usage","TEXT"),("render_size","TEXT"),("prompt_version","TEXT"),("human_decision","TEXT"),("prompt_text","TEXT")]:
             if name not in cols:
                 db.execute("ALTER TABLE attempts ADD COLUMN "+name+" "+kind)
         db.execute("""CREATE TABLE IF NOT EXISTS pilot_batches (
@@ -193,7 +193,7 @@ def state():
         )]
         used = db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(estimate_usd),0) AS budget FROM attempts").fetchone()
         audit_by_image = {}
-        history = [dict(r) for r in db.execute("SELECT id,image_id,model,quality,status,estimate_usd,filename,audit_json,generation_usage,started_at,prompt_version,human_decision,prompt_text FROM attempts ORDER BY id DESC")]
+        history = [dict(r) for r in db.execute("SELECT id,image_id,model,quality,status,estimate_usd,filename,audit_json,generation_usage,started_at,prompt_version,human_decision,prompt_text,render_size FROM attempts ORDER BY id DESC")]
         for attempt in history:
             if attempt["status"]=="completed" and attempt["image_id"] not in audit_by_image:
                 audit_by_image[attempt["image_id"]]=json.loads(attempt["audit_json"]) if attempt["audit_json"] else None
@@ -203,6 +203,7 @@ def state():
             image["destination"]=SPECS[image["id"]]["destination"]
             image["pilot"]=image["id"] in PILOT_IDS
             image["generation_allowed"]=image["id"] in INDIVIDUAL_IDS
+            image["render_size"]=generation_size(image["id"])
             image["audit"]=audit_by_image.get(image["id"])
             image["approved_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["human_decision"]=="approved" and a["file_available"]),None)
         audit=audit_by_image.get(PILOT_ID)
@@ -246,7 +247,7 @@ def audit_image(path, reference, prompt):
         "Avalie correspondencia_tema separadamente: 10 somente se a cena exata pedida e suas estruturas principais estiverem visíveis. Se a referência aparecer no lugar do tema, nota 0 e problema crítico. Notas inteiras de 0 a 10 por critério; 9 exige padrão premium, sem defeitos materiais visíveis. "
         "Reprove manequim cinza, baixa textura, vasos inventados/duplicados, ausência de estruturas essenciais, "
         "Tema incorreto, estruturas faltantes, origens ou conexões incoerentes, recortes indevidos, texto, marcações ou artefatos. "
-        "Qualquer incerteza anatômica importante deve constar em problemas_criticos. "
+        "Se a cena pede corpo inteiro, inspecione explicitamente cabeça, dedos das mãos e ambos os pés. Se qualquer um estiver cortado ou ausente, enquadramento no máximo 3 e correspondencia_tema no máximo 6, com problema crítico. Qualquer incerteza anatômica importante deve constar em problemas_criticos. "
         "Retorne somente objeto JSON com notas (chaves: "+", ".join(AUDIT_KEYS)+"), "
         "problemas_criticos (lista de strings), melhorias (lista de strings). "
         "Não declare validação médica. Escopo solicitado: "+prompt)
@@ -273,6 +274,30 @@ def audit_image(path, reference, prompt):
     parsed["usage"]=result.get("usage",{})
     return parsed
 
+def full_body_scene(image_id):
+    return image_id in (1,5,13) or "corpo inteiro" in SPECS[image_id]["scene"].lower()
+
+def generation_size(image_id):
+    return "1024x1536" if full_body_scene(image_id) else "1024x1024"
+
+def square_without_crop(im):
+    # Preserve the complete portrait and extend only its outer background columns.
+    im=im.convert("RGB")
+    im.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+    w,h=im.size
+    if (w,h)==(1024,1024):
+        return im
+    x=(1024-w)//2
+    y=(1024-h)//2
+    canvas=Image.new("RGB",(1024,1024),im.getpixel((0,0)))
+    if x:
+        canvas.paste(im.crop((0,0,1,h)).resize((x,h)),(0,y))
+    right=1024-x-w
+    if right:
+        canvas.paste(im.crop((w-1,0,w,h)).resize((right,h)),(x+w,y))
+    canvas.paste(im,(x,y))
+    return canvas
+
 def image_job(image_id, attempt_id, prompt, model, quality):
     error = None
     filename = None
@@ -280,7 +305,7 @@ def image_job(image_id, attempt_id, prompt, model, quality):
     generation_usage = None
     reference = DATA / ("reference-attempt-%03d.png" % attempt_id)
     try:
-        body = {"model":model,"prompt":prompt,"size":"1024x1024","quality":quality,"n":1,"output_format":"png"}
+        body = {"model":model,"prompt":prompt,"size":generation_size(image_id),"quality":quality,"n":1,"output_format":"png"}
         if model == "gpt-image-1.5":
             body["input_fidelity"]="high"
         if model == "gpt-image-2.6-sunburst":
@@ -310,7 +335,7 @@ def image_job(image_id, attempt_id, prompt, model, quality):
         with Image.open(io.BytesIO(raw)) as im:
             if im.width > 4096 or im.height > 4096:
                 raise RuntimeError("Dimensões não permitidas")
-            converted = im.convert("RGB")
+            converted = square_without_crop(im) if full_body_scene(image_id) else im.convert("RGB")
             filename = "atlas_%03d_attempt_%03d.webp" % (image_id, attempt_id)
             tmp = FILES / (filename + ".tmp")
             converted.save(tmp, format="WEBP", quality=90, method=5)
@@ -473,8 +498,16 @@ def start_attempt(image_id, batch_id=None):
                        "Crisp organic microtexture, realistic tissue colors, clear visual hierarchy, controlled depth, uniform dark violet background. "
                        "Frame the required anatomical structures with 8-12% safe margins; only intentionally cut structures at the specified anatomical section. "
                        "Do not mimic the reference composition or crop. No artificial neon glow, unrelated vessels or plastic mannequin appearance.")
-            if "corpo inteiro" in scene_lower:
-                prompt += " Full body head to toes, complete skull, hands, knees, ankles and feet, centered with visible empty margins above and below. Zoom out; never crop head or legs."
+            if full_body_scene(image_id):
+                prompt = ("COMPOSITION FIRST: a zoomed-out, head-to-toe anatomical plate in a vertical 2:3 canvas. "
+                          "The ENTIRE human figure fits in the central 78 percent of canvas height. "
+                          "Leave 11 percent empty dark violet space above the skull and below the soles. "
+                          "Both complete feet, skull, hands and fingers are visible at once. "
+                          "No edge intersects the silhouette; do not enlarge the torso or crop any limb. "
+                          "The reference is for color and materials only, never its close-up framing. "
+                          +prompt)
+            if image_id == 1:
+                prompt += " Include cranial arterial supply, carotids, subclavians, aortic arch, abdominal aortic bifurcation, iliac, femoral, popliteal and tibial arteries continuing to both feet. Avoid an oversized heart or decorative capillary mesh."
             if image_id in (1,5,13):
                 prompt += " Use a restrained translucent body as context. Major vessels must follow actual anatomical routes and remain distinct from incidental background structures."
             if image_id == 5:
@@ -499,8 +532,8 @@ def start_attempt(image_id, batch_id=None):
                            "brachiocephalic trunk (splitting into right common carotid and right subclavian), left common carotid, left subclavian. "
                            "Show ascending and proximal descending aorta in continuity. Include enough margins around the arch and branch origins. "
                            "Heart only as subordinate context, not the central subject. Do not create a fourth direct arch branch, extra vessels or a full-body view.")
-            cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version,prompt_text) VALUES(?,?,?,?,?,?,?,?)",
-                             (image_id,utcnow(),"running",model,quality,estimate,"manifest-v2",prompt))
+            cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version,prompt_text,render_size) VALUES(?,?,?,?,?,?,?,?,?)",
+                             (image_id,utcnow(),"running",model,quality,estimate,"manifest-v3",prompt,generation_size(image_id)))
             attempt_id = cur.lastrowid
             reference_bytes = (DATA / "pilot-reference.png").read_bytes()
             snapshot = DATA / ("reference-attempt-%03d.png" % attempt_id)
