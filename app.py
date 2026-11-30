@@ -660,6 +660,45 @@ def decision():
         db.commit()
     return jsonify(ok=True)
 
+@app.post("/api/import-image")
+@require_auth
+def import_image():
+    if not csrf_ok():
+        return jsonify(error="Sessão inválida"),403
+    try:
+        image_id=int(request.form.get("image_id",""))
+    except ValueError:
+        return jsonify(error="Cena inválida"),400
+    uploaded=request.files.get("image")
+    source=request.form.get("source","").strip()[:500]
+    license_text=request.form.get("license","").strip()[:250]
+    author=request.form.get("author","").strip()[:250]
+    if image_id not in SPECS or not uploaded or not source or not license_text or not author or request.form.get("rights_confirmed")!="yes":
+        return jsonify(error="Informe imagem, autoria, fonte, licença e autorização de uso"),400
+    try:
+        with Image.open(uploaded.stream) as im:
+            if im.width*im.height>16000000:
+                return jsonify(error="Imagem muito grande"),400
+            im.load()
+            im=im.convert("RGB")
+            im.thumbnail((2048,2048),Image.Resampling.LANCZOS)
+    except Exception:
+        return jsonify(error="Arquivo de imagem inválido"),400
+    with LOCK, connection() as db:
+        if db.execute("SELECT 1 FROM attempts WHERE image_id=? AND status IN ('queued','running')",(image_id,)).fetchone():
+            return jsonify(error="Aguarde a geração desta cena terminar"),409
+        meta=json.dumps({"source":source,"license":license_text,"author":author},ensure_ascii=False)
+        cur=db.execute("INSERT INTO attempts (image_id,started_at,finished_at,status,model,quality,estimate_usd,prompt_version,prompt_text) VALUES(?,?,?,?,?,?,?,?,?)",(image_id,utcnow(),utcnow(),"completed","importação","original",0,"licensed-import",meta))
+        aid=cur.lastrowid
+        filename="atlas_%03d_attempt_%03d.webp"%(image_id,aid)
+        tmp=FILES/(filename+".tmp")
+        im.save(tmp,format="WEBP",quality=94,method=5)
+        os.replace(tmp,FILES/filename)
+        db.execute("UPDATE attempts SET filename=? WHERE id=?",(filename,aid))
+        db.execute("UPDATE images SET status='review',filename=?,generated_at=?,last_error=NULL WHERE id=?",(filename,utcnow(),image_id))
+        db.commit()
+    return jsonify(ok=True,attempt_id=aid)
+
 @app.post("/api/reference/from-attempt")
 @require_auth
 def reference_from_attempt():
@@ -696,11 +735,17 @@ def export_approved():
                 continue
             spec=dict(SPECS[image_id])
             spec["approved_attempt_id"]=row["id"]
+            if row["prompt_version"]=="licensed-import":
+                spec["attribution"]=json.loads(row["prompt_text"])
+                spec["attribution"]["modifications"]="Conversão para WebP; redimensionamento quando necessário."
             spec["audit"]=json.loads(row["audit_json"]) if row["audit_json"] else None
             archive.write(path,spec["destination"])
             included.append(spec)
             seen.add(image_id)
         archive.writestr("manifest.json",json.dumps(included,ensure_ascii=False,indent=2))
+        credits=[x["destination"]+" | "+x["attribution"]["author"]+" | "+x["attribution"]["license"]+" | "+x["attribution"]["source"]+" | "+x["attribution"]["modifications"] for x in included if "attribution" in x]
+        if credits:
+            archive.writestr("CREDITOS.txt","\\n".join(credits)+"\\n")
         archive.writestr("LEIA-ME.txt","Versões selecionadas por revisão humana. Auditoria de IA é apenas auxiliar; confirmar precisão anatômica e coordenadas de marcadores antes da publicação.")
     if not included:
         return jsonify(error="Nenhuma versão aprovada para exportação"),409
