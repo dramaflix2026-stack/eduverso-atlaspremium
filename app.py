@@ -243,13 +243,14 @@ def generate():
             attempts = db.execute("SELECT COUNT(*) AS cnt,COALESCE(SUM(estimate_usd),0) AS total FROM attempts").fetchone()
             if attempts["cnt"] >= max_attempts or attempts["total"]+estimate > max_budget:
                 return jsonify(error="Limite de gerações ou orçamento reservado atingido"), 403
-            prompt = (STYLE + "\nSistema: " + record["system"] + ". Tema: " + record["topic"] +
-                      ". Variação: " + record["variant"] + ". Objetivo: " + record["description"] +
-                      ". Prancha médica de corpo inteiro em vista anterior ortográfica, da cabeça aos pés, mãos e pés integralmente visíveis, margem livre de 8% em todos os lados. "
-                      "Mostrar exclusivamente a árvore arterial sistêmica principal sobre silhueta humana neutra cinza-clara sem músculos expostos. "
-                      "Aorta ascendente, arco aórtico com três ramos usuais, aorta descendente, carótidas, subclávias, braquiais, radiais, ulnares, ilíacas comuns e externas, femorais, poplíteas e tibiais em trajetos anatomicamente coerentes. "
-                      "Sem rede capilar decorativa, sem veias, sem vasos inventados, sem brilho vermelho intenso. Coração discreto em posição anatômica. "
-                      "Renderização médica limpa, vasos vermelho natural fosco, fundo roxo uniforme, iluminação neutra, contornos nítidos. Sem texto ou símbolos.")
+            prompt = ("Premium university medical atlas, photorealistic 3D medical CGI. "
+                      "Anterior regional overview of systemic arteries, lower neck to upper abdomen, centered on heart and aortic arch. "
+                      "Translucent violet-blue rib cage and soft tissue, not a gray mannequin. "
+                      "Detailed myocardial fibers, coronary vessels, natural golden epicardial fat, arterial walls with fine organic texture and realistic depth. "
+                      "Usual three aortic arch branches: brachiocephalic trunk dividing into right common carotid and right subclavian, left common carotid, left subclavian. "
+                      "Ascending aorta, arch, descending thoracic aorta and proximal axillary and intercostal arteries with coherent origins and taper. "
+                      "Avoid invented branches, duplicated vessels, capillary webs, flat red outlines and cartoon plastic. "
+                      "Deep saturated purple background, violet rim lighting, crisp medical illustration. No text, labels, arrows or logos.")
             cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd) VALUES(?,?,?,?,?,?)",
                              (PILOT_ID,utcnow(),"running",model,quality,estimate))
             attempt_id = cur.lastrowid
