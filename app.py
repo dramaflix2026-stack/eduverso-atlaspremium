@@ -162,7 +162,7 @@ def state():
         used = db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(estimate_usd),0) AS budget FROM attempts").fetchone()
     configured = bool(os.environ.get("OPENAI_API_KEY"))
     return jsonify(images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
-                   configured=configured, pilot_id=PILOT_ID,
+                   configured=configured, pilot_id=PILOT_ID, reference_ready=(DATA / "pilot-reference.png").is_file(),
                    max_attempts=int(os.environ.get("MAX_GENERATIONS_TOTAL","1")),
                    model=os.environ.get("IMAGE_MODEL", "gpt-image-1-mini"),
                    quality=os.environ.get("IMAGE_QUALITY", "low"))
@@ -183,10 +183,13 @@ def image_job(image_id, attempt_id, prompt, model, quality):
     filename = None
     try:
         body = {"model":model,"prompt":prompt,"size":"1024x1024","quality":quality,"n":1,"output_format":"png"}
-        response = requests.post(
-            "https://api.openai.com/v1/images/generations",
-            headers={"Authorization":"Bearer " + os.environ["OPENAI_API_KEY"], "Content-Type":"application/json"},
-            json=body, timeout=180)
+        reference = DATA / "pilot-reference.png"
+        with reference.open("rb") as ref:
+            response = requests.post(
+                "https://api.openai.com/v1/images/edits",
+                headers={"Authorization":"Bearer " + os.environ["OPENAI_API_KEY"]},
+                data={k:str(v) for k,v in body.items()},
+                files={"image":("reference.png",ref,"image/png")}, timeout=240)
         if response.status_code != 200:
             code = response.status_code
             try:
@@ -220,6 +223,26 @@ def image_job(image_id, attempt_id, prompt, model, quality):
                    (utcnow(), "failed" if error else "completed", error, attempt_id))
         db.commit()
 
+@app.post("/api/reference")
+@require_auth
+def upload_reference():
+    if not csrf_ok():
+        return jsonify(error="Sessão inválida"), 403
+    uploaded = request.files.get("image")
+    if not uploaded:
+        return jsonify(error="Selecione uma imagem"), 400
+    try:
+        with Image.open(uploaded.stream) as im:
+            if im.width * im.height > 16000000:
+                return jsonify(error="Imagem muito grande"), 400
+            im.thumbnail((1536,1536))
+            tmp = DATA / "pilot-reference.tmp"
+            im.convert("RGB").save(tmp, format="PNG")
+            os.replace(tmp, DATA / "pilot-reference.png")
+    except Exception:
+        return jsonify(error="Imagem inválida"), 400
+    return jsonify(ok=True)
+
 @app.post("/api/generate")
 @require_auth
 def generate():
@@ -230,6 +253,8 @@ def generate():
         return jsonify(error="Piloto bloqueado: apenas imagem 001 pode ser gerada"), 403
     if not os.environ.get("OPENAI_API_KEY"):
         return jsonify(error="OPENAI_API_KEY não configurada"), 503
+    if not (DATA / "pilot-reference.png").is_file():
+        return jsonify(error="Envie uma referência visual antes de gerar"), 400
     model = os.environ.get("IMAGE_MODEL", "gpt-image-1-mini")
     quality = os.environ.get("IMAGE_QUALITY", "low")
     max_attempts = max(0,int(os.environ.get("MAX_GENERATIONS_TOTAL","1")))
