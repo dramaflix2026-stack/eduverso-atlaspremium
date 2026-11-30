@@ -39,6 +39,9 @@ PILOT_ID = 1
 MANIFEST = json.loads((Path(__file__).parent / "atlas_manifest.json").read_text(encoding="utf-8"))
 SPECS = {x["id"]:x for x in MANIFEST}
 PILOT_IDS = {x["id"] for x in MANIFEST if x["pilot"]}
+REPLACEMENT_VERSION = "replacement-v1"
+REPLACEMENT_JOBS = {j["id"]: j for j in json.loads((Path(__file__).parent / "replacement_jobs.json").read_text(encoding="utf-8"))["jobs"]}
+assert len(REPLACEMENT_JOBS) == 110 and set(REPLACEMENT_JOBS).issubset(SPECS)
 assert len(SPECS)==276 and len(PILOT_IDS)==5
 INDIVIDUAL_IDS = set(SPECS)
 VARIANTS = [
@@ -215,6 +218,17 @@ def state():
             image["audit"]=audit_by_image.get(image["id"])
             image["active_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["status"] in ("queued","running")),None)
             image["approved_attempt_id"]=next((a["id"] for a in history if a["image_id"]==image["id"] and a["human_decision"]=="approved" and a["file_available"]),None)
+        for image in images:
+            job=REPLACEMENT_JOBS.get(image["id"])
+            if not job:
+                image["replacement"]=None
+                continue
+            versions=[a for a in history if a["image_id"]==image["id"] and a["prompt_version"]==REPLACEMENT_VERSION]
+            approved=next((a for a in versions if a["status"]=="completed" and a["human_decision"]=="approved" and a["file_available"]),None)
+            latest=versions[0] if versions else None
+            active=image["active_attempt_id"] is not None
+            pending_review=bool(latest and latest["status"]=="completed" and latest["file_available"] and latest["human_decision"] is None)
+            image["replacement"]={"priority":job["priority"],"issue":job["review"]["previous_issue"],"approved":bool(approved),"active":active,"pending_review":pending_review,"latest_attempt_id":latest["id"] if latest else None}
         audit=audit_by_image.get(PILOT_ID)
         batch = db.execute("SELECT * FROM pilot_batches ORDER BY id DESC LIMIT 1").fetchone()
         batch = dict(batch) if batch else None
@@ -613,8 +627,12 @@ def start_attempt(image_id, batch_id=None):
                            " Consistent Atlas style: deep violet background, centered composition, realistic organ-specific textures on a medical teaching model, soft studio light, readable structures, clean margins, no labels or text. Do not change the scene subject.")
             if full_body_scene(image_id):
                 prompt += " FINAL COMPOSITION CHECK: complete head, fingers and both feet visible, generous empty margins, no zoom or cropping. Do not enlarge the heart to show detail; retain whole-body scale."
+            corrective=REPLACEMENT_JOBS.get(image_id)
+            if corrective:
+                prompt += " CORRECTIVE ANATOMY REQUIREMENTS (take precedence over earlier visual feedback): "+corrective["prompt"]
+            version=REPLACEMENT_VERSION if corrective else ("manifest-v5" if image_id in CLINICAL_SCENE_DETAILS else "manifest-v4")
             cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd,prompt_version,prompt_text,render_size) VALUES(?,?,?,?,?,?,?,?,?)",
-                             (image_id,utcnow(),"queued",model,quality,estimate,"manifest-v5" if image_id in CLINICAL_SCENE_DETAILS else "manifest-v4",prompt,generation_size(image_id)))
+                             (image_id,utcnow(),"queued",model,quality,estimate,version,prompt,generation_size(image_id)))
             attempt_id = cur.lastrowid
             reference_bytes = (DATA / "pilot-reference.png").read_bytes()
             snapshot = DATA / ("reference-attempt-%03d.png" % attempt_id)
@@ -838,12 +856,17 @@ def reference_from_attempt():
 @require_auth
 def export_approved():
     flat=request.args.get("flat")=="1"
+    replacements_only=request.args.get("replacements")=="1"
+    if replacements_only:
+        flat=True
     out=io.BytesIO()
     included=[]
     seen=set()
     with connection() as db, zipfile.ZipFile(out,"w",zipfile.ZIP_STORED) as archive:
         for row in db.execute("SELECT * FROM attempts WHERE status='completed' AND human_decision='approved' ORDER BY id DESC"):
             image_id=row["image_id"]
+            if replacements_only and (image_id not in REPLACEMENT_JOBS or row["prompt_version"]!=REPLACEMENT_VERSION):
+                continue
             if image_id in seen or not row["filename"]:
                 continue
             path=FILES/Path(row["filename"]).name
@@ -867,7 +890,7 @@ def export_approved():
     if not included:
         return jsonify(error="Nenhuma versão aprovada para exportação"),409
     out.seek(0)
-    return send_file(out,mimetype="application/zip",as_attachment=True,download_name="atlas-upload.zip" if flat else "atlas-premium-aprovadas.zip")
+    return send_file(out,mimetype="application/zip",as_attachment=True,download_name="atlas-reposicoes-aprovadas.zip" if replacements_only else ("atlas-upload.zip" if flat else "atlas-premium-aprovadas.zip"))
 
 @app.get("/api/image/<int:image_id>")
 @require_auth
