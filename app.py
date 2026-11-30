@@ -79,6 +79,10 @@ def initialize():
             model TEXT NOT NULL, quality TEXT NOT NULL, estimate_usd REAL NOT NULL,
             error TEXT
         )""")
+        cols = {r[1] for r in db.execute("PRAGMA table_info(attempts)")}
+        for name, kind in [("audit_json","TEXT"),("filename","TEXT"),("reference_sha","TEXT")]:
+            if name not in cols:
+                db.execute("ALTER TABLE attempts ADD COLUMN "+name+" "+kind)
         desired = []
         order_num = 4
         for label in ["Artérias", "Veias", "Tema a confirmar", "Tema a confirmar", "Tema a confirmar"]:
@@ -160,9 +164,11 @@ def state():
             "SELECT id,system,order_num,topic,variant,description,status,filename,last_error,generated_at,approved_at,model,quality FROM images ORDER BY id"
         )]
         used = db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(estimate_usd),0) AS budget FROM attempts").fetchone()
+        latest = db.execute("SELECT id,audit_json,filename FROM attempts WHERE image_id=? AND status='completed' ORDER BY id DESC LIMIT 1",(PILOT_ID,)).fetchone()
+        audit = json.loads(latest["audit_json"]) if latest and latest["audit_json"] else None
     configured = bool(os.environ.get("OPENAI_API_KEY"))
     return jsonify(images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
-                   configured=configured, pilot_id=PILOT_ID, reference_ready=(DATA / "pilot-reference.png").is_file(),
+                   configured=configured, pilot_id=PILOT_ID, audit=audit, reference_ready=(DATA / "pilot-reference.png").is_file(),
                    max_attempts=int(os.environ.get("MAX_GENERATIONS_TOTAL","1")),
                    model=os.environ.get("IMAGE_MODEL", "gpt-image-1-mini"),
                    quality=os.environ.get("IMAGE_QUALITY", "low"))
@@ -178,12 +184,57 @@ def reserve_estimate(model, quality):
     }
     return rates.get(model, {}).get(quality, .25)
 
+AUDIT_KEYS = ("anatomia_visivel","textura","profundidade","identidade_visual","enquadramento","clareza_didatica")
+def audit_image(path, reference, prompt):
+    def vision_part(p):
+        with Image.open(p) as im:
+            im.thumbnail((1024,1024))
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf,format="JPEG",quality=92)
+        return {"type":"input_image","image_url":"data:image/jpeg;base64,"+base64.b64encode(buf.getvalue()).decode(),"detail":"high"}
+    instructions = (
+        "Você é um revisor visual rigoroso de ilustrações anatômicas para ensino superior. "
+        "Primeira imagem: referência estética, NÃO uma fonte de verdade anatômica. Segunda: candidata. "
+        "Avalie somente evidências visíveis. Não invente precisão científica nem considere beleza prova de anatomia correta. "
+        "Notas inteiras de 0 a 10 por critério; 9 exige padrão premium, sem defeitos materiais visíveis. "
+        "Reprove manequim cinza, baixa textura, vasos inventados/duplicados, ausência de estruturas essenciais, "
+        "origens arteriais incoerentes, recortes indevidos, texto, marcações, ou artefatos. "
+        "Qualquer incerteza anatômica importante deve constar em problemas_criticos. "
+        "Retorne somente objeto JSON com notas (chaves: "+", ".join(AUDIT_KEYS)+"), "
+        "problemas_criticos (lista de strings), melhorias (lista de strings). "
+        "Não declare validação médica. Escopo solicitado: "+prompt)
+    body={"model":os.environ.get("AUDIT_MODEL","gpt-4.1-mini"),"store":False,
+          "max_output_tokens":800,
+          "text":{"format":{"type":"json_object"}},
+          "input":[{"role":"user","content":[{"type":"input_text","text":instructions},vision_part(reference),vision_part(path)]}]}
+    r=requests.post("https://api.openai.com/v1/responses",headers={"Authorization":"Bearer "+os.environ["OPENAI_API_KEY"]},json=body,timeout=90)
+    if r.status_code!=200:
+        raise RuntimeError("Auditoria API HTTP "+str(r.status_code))
+    result=r.json()
+    raw="".join(c.get("text","") for x in result.get("output",[]) if x.get("type")=="message" for c in x.get("content",[]) if c.get("type")=="output_text")
+    parsed=json.loads(raw)
+    notes=parsed["notas"]
+    if set(notes)!=set(AUDIT_KEYS) or any(type(v) is not int or not 0<=v<=10 for v in notes.values()):
+        raise ValueError("Notas inválidas")
+    for field in ("problemas_criticos","melhorias"):
+        if not isinstance(parsed[field],list) or any(not isinstance(v,str) for v in parsed[field]):
+            raise ValueError("Relatório inválido")
+        parsed[field]=[v[:400] for v in parsed[field]][:12]
+    parsed["nota_geral"]=round(sum(notes.values())/len(notes),2)
+    parsed["status"]="pass" if min(notes.values())>=9 and not parsed["problemas_criticos"] else "fail"
+    parsed["model"]=body["model"]
+    parsed["usage"]=result.get("usage",{})
+    return parsed
+
 def image_job(image_id, attempt_id, prompt, model, quality):
     error = None
     filename = None
+    audit = None
+    reference = DATA / ("reference-attempt-%03d.png" % attempt_id)
     try:
         body = {"model":model,"prompt":prompt,"size":"1024x1024","quality":quality,"n":1,"output_format":"png"}
-        reference = DATA / "pilot-reference.png"
+        if model == "gpt-image-1.5":
+            body["input_fidelity"]="high"
         with reference.open("rb") as ref:
             response = requests.post(
                 "https://api.openai.com/v1/images/edits",
@@ -213,14 +264,19 @@ def image_job(image_id, attempt_id, prompt, model, quality):
             os.replace(tmp, FILES / filename)
     except Exception as exc:
         error = str(exc)[:240]
+    if not error:
+        try:
+            audit = audit_image(FILES / filename, reference, prompt)
+        except Exception as exc:
+            audit = {"status":"error","message":"Auditoria não concluída: "+type(exc).__name__}
     with connection() as db:
         if error:
             db.execute("UPDATE images SET status='failed',last_error=? WHERE id=?", (error, image_id))
         else:
             db.execute("UPDATE images SET status='review',filename=?,generated_at=?,last_error=NULL WHERE id=?",
                        (filename,utcnow(),image_id))
-        db.execute("UPDATE attempts SET finished_at=?,status=?,error=? WHERE id=?",
-                   (utcnow(), "failed" if error else "completed", error, attempt_id))
+        db.execute("UPDATE attempts SET finished_at=?,status=?,error=?,audit_json=?,filename=? WHERE id=?",
+                   (utcnow(), "failed" if error else "completed", error, json.dumps(audit,ensure_ascii=False) if audit else None,filename if not error else None,attempt_id))
         db.commit()
 
 @app.post("/api/reference")
@@ -275,10 +331,14 @@ def generate():
                       "Usual three aortic arch branches: brachiocephalic trunk dividing into right common carotid and right subclavian, left common carotid, left subclavian. "
                       "Ascending aorta, arch, descending thoracic aorta and proximal axillary and intercostal arteries with coherent origins and taper. "
                       "Avoid invented branches, duplicated vessels, capillary webs, flat red outlines and cartoon plastic. "
-                      "Deep saturated purple background, violet rim lighting, crisp medical illustration. No text, labels, arrows or logos.")
+                      "Deep saturated purple background, violet rim lighting, crisp medical illustration. No text, labels, arrows or logos. Use reference for aesthetic style only; correct visible anatomical inconsistencies rather than copying them.")
             cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd) VALUES(?,?,?,?,?,?)",
                              (PILOT_ID,utcnow(),"running",model,quality,estimate))
             attempt_id = cur.lastrowid
+            reference_bytes = (DATA / "pilot-reference.png").read_bytes()
+            snapshot = DATA / ("reference-attempt-%03d.png" % attempt_id)
+            snapshot.write_bytes(reference_bytes)
+            db.execute("UPDATE attempts SET reference_sha=? WHERE id=?",(hashlib.sha256(reference_bytes).hexdigest(),attempt_id))
             db.execute("UPDATE images SET status='generating',prompt=?,model=?,quality=?,last_error=NULL WHERE id=?",
                        (prompt,model,quality,PILOT_ID))
             db.commit()
@@ -299,6 +359,10 @@ def decision():
         row = db.execute("SELECT status FROM images WHERE id=?", (image_id,)).fetchone()
         if not row or row["status"] != "review":
             return jsonify(error="Imagem indisponível para avaliação"), 409
+        if choice=="approved":
+            latest=db.execute("SELECT audit_json FROM attempts WHERE image_id=? AND status='completed' ORDER BY id DESC LIMIT 1",(image_id,)).fetchone()
+            if not latest or not latest["audit_json"] or json.loads(latest["audit_json"]).get("status")!="pass":
+                return jsonify(error="Aprovação bloqueada: auditoria visual precisa passar em todos os critérios; revisão científica continua obrigatória."), 409
         db.execute("UPDATE images SET status=?,approved_at=? WHERE id=?",
                    (choice,utcnow() if choice=="approved" else None,image_id))
         db.commit()
