@@ -1,0 +1,293 @@
+import os
+import io
+import re
+import json
+import time
+import hmac
+import base64
+import sqlite3
+import hashlib
+import threading
+from pathlib import Path
+from datetime import datetime, timezone
+from functools import wraps
+import requests
+from PIL import Image
+from flask import Flask, request, jsonify, send_file, render_template, redirect, session, abort
+
+app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=os.environ.get("SESSION_SECRET", ""),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "true").lower() == "true",
+    MAX_CONTENT_LENGTH=8 * 1024 * 1024,
+)
+DATA = Path(os.environ.get("DATA_DIR", "/tmp/atlas-studio-data"))
+DATA.mkdir(parents=True, exist_ok=True)
+FILES = DATA / "images"
+FILES.mkdir(parents=True, exist_ok=True)
+DB = DATA / "studio.sqlite3"
+LOCK = threading.Lock()
+PILOT_ID = 1
+VARIANTS = [
+    ("Vista geral", "Representação macroscópica completa do tema, uma única composição anatômica."),
+    ("Detalhe anatômico", "Close-up de estruturas relevantes, sem setas nem destaques textuais."),
+    ("Corte anatômico", "Corte ou plano anatômico educacional coerente, sem esquemas textuais."),
+    ("Relações anatômicas", "Estrutura no contexto de seus órgãos ou tecidos adjacentes."),
+]
+TOPICS = {
+    "Respiratório": ["Nariz", "Faringe", "Laringe", "Traqueia", "Brônquios", "Pulmões", "Alvéolos", "Diafragma"],
+    "Digestório": ["Cavidade oral", "Esôfago", "Estômago", "Fígado", "Vesícula biliar", "Pâncreas", "Intestino delgado", "Intestino grosso"],
+    "Urinário": ["Rins", "Néfrons", "Ureteres", "Bexiga", "Uretra", "Filtração", "Reabsorção", "Equilíbrio hídrico"],
+    "Endócrino": ["Hipotálamo", "Hipófise", "Tireoide", "Paratireoides", "Suprarrenais", "Pâncreas", "Pineal", "Gônadas"],
+    "Linfático e imunológico": ["Vasos linfáticos", "Linfonodos", "Baço", "Timo", "Medula óssea", "Células imunes", "Circulação linfática", "Resposta imune"],
+    "Reprodutor": ["Anatomia feminina", "Útero", "Tubas uterinas", "Ovários", "Anatomia masculina", "Testículos", "Próstata", "Desenvolvimento inicial"],
+    "Tegumentar": ["Epiderme", "Derme", "Hipoderme", "Pelos", "Unhas", "Glândulas", "Receptores", "Cicatrização"],
+    "Órgãos dos sentidos": ["Olhos", "Retina", "Nervo óptico", "Visão", "Ouvido", "Cóclea", "Sistema vestibular", "Olfato e paladar"],
+}
+STYLE = (
+    "Uma única ilustração anatômica tridimensional hiper-realista, apropriada para atlas médico universitário. "
+    "Anatomia humana científica, morfologia plausível, proporções naturais e tecido detalhado. "
+    "Fundo roxo profundo em suave degradê, paleta, iluminação e enquadramento consistentes. "
+    "Estrutura principal isolada e centralizada, totalmente visível, sem cortes indesejados. "
+    "NENHUM texto, NENHUMA letra, NENHUM número, NENHUMA etiqueta, NENHUMA legenda, "
+    "NENHUMA seta, NENHUM círculo explicativo, NENHUMA marca d'água, NENHUM logotipo, "
+    "NENHUMA colagem, NENHUMA grade ou múltiplos quadros. Apenas UMA composição anatômica."
+)
+
+def utcnow():
+    return datetime.now(timezone.utc).isoformat()
+
+def connection():
+    db = sqlite3.connect(str(DB), timeout=30)
+    db.row_factory = sqlite3.Row
+    return db
+
+def initialize():
+    with connection() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS images (
+            id INTEGER PRIMARY KEY, system TEXT NOT NULL, order_num INTEGER NOT NULL,
+            topic TEXT NOT NULL, variant TEXT NOT NULL, description TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending', filename TEXT,
+            last_error TEXT, generated_at TEXT, approved_at TEXT,
+            prompt TEXT, model TEXT, quality TEXT
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, image_id INTEGER NOT NULL,
+            started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL,
+            model TEXT NOT NULL, quality TEXT NOT NULL, estimate_usd REAL NOT NULL,
+            error TEXT
+        )""")
+        desired = []
+        order_num = 4
+        for label in ["Artérias", "Veias", "Tema a confirmar", "Tema a confirmar", "Tema a confirmar"]:
+            for vi, (variant, desc) in enumerate(VARIANTS):
+                desired.append(("Cardiovascular", order_num, label, variant, desc))
+            order_num += 1
+        for system, topics in TOPICS.items():
+            for o, topic in enumerate(topics, 1):
+                for variant, desc in VARIANTS:
+                    desired.append((system, o, topic, variant, desc))
+        assert len(desired) == 276
+        for idx, (system, order, topic, variant, desc) in enumerate(desired, 1):
+            status = "blocked" if topic == "Tema a confirmar" else "pending"
+            db.execute("""INSERT OR IGNORE INTO images
+                       (id,system,order_num,topic,variant,description,status)
+                       VALUES(?,?,?,?,?,?,?)""", (idx,system,order,topic,variant,desc,status))
+        db.commit()
+
+initialize()
+
+def authorized():
+    secret = os.environ.get("STUDIO_PASSWORD", "")
+    return bool(secret and app.secret_key and session.get("logged_in") is True)
+
+def require_auth(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if not authorized():
+            if request.path.startswith("/api/"):
+                return jsonify(error="Acesso não autorizado"), 401
+            return redirect("/login")
+        return f(*args, **kwargs)
+    return wrapper
+
+@app.after_request
+def set_headers(response):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+@app.get("/health")
+def health():
+    return jsonify(status="ok", configured=bool(os.environ.get("STUDIO_PASSWORD") and app.secret_key))
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if not os.environ.get("STUDIO_PASSWORD") or not app.secret_key:
+        return "Configuração privada incompleta: configure STUDIO_PASSWORD e SESSION_SECRET no Railway.", 503
+    error = ""
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        if hmac.compare_digest(password, os.environ["STUDIO_PASSWORD"]):
+            session.clear()
+            session["logged_in"] = True
+            session["csrf"] = os.urandom(24).hex()
+            return redirect("/")
+        error = "Senha inválida"
+        time.sleep(0.5)
+    return render_template("login.html", error=error)
+
+@app.post("/logout")
+@require_auth
+def logout():
+    session.clear()
+    return redirect("/login")
+
+@app.get("/")
+@require_auth
+def index():
+    return render_template("index.html", csrf=session["csrf"])
+
+@app.get("/api/state")
+@require_auth
+def state():
+    with connection() as db:
+        images = [dict(row) for row in db.execute(
+            "SELECT id,system,order_num,topic,variant,description,status,filename,last_error,generated_at,approved_at,model,quality FROM images ORDER BY id"
+        )]
+        used = db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(estimate_usd),0) AS budget FROM attempts").fetchone()
+    configured = bool(os.environ.get("OPENAI_API_KEY"))
+    return jsonify(images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
+                   configured=configured, pilot_id=PILOT_ID,
+                   max_attempts=int(os.environ.get("MAX_GENERATIONS_TOTAL","1")),
+                   model=os.environ.get("IMAGE_MODEL", "gpt-image-1-mini"),
+                   quality=os.environ.get("IMAGE_QUALITY", "low"))
+
+def csrf_ok():
+    return hmac.compare_digest(request.headers.get("X-CSRF-Token",""), session.get("csrf",""))
+
+def reserve_estimate(model, quality):
+    rates = {
+        "gpt-image-1-mini": {"low":.005,"medium":.011,"high":.036},
+        "gpt-image-2": {"low":.006,"medium":.053,"high":.211},
+        "gpt-image-1.5": {"low":.009,"medium":.034,"high":.133},
+    }
+    return rates.get(model, {}).get(quality, .25)
+
+def image_job(image_id, attempt_id, prompt, model, quality):
+    error = None
+    filename = None
+    try:
+        body = {"model":model,"prompt":prompt,"size":"1024x1024","quality":quality,"n":1,"output_format":"png"}
+        response = requests.post(
+            "https://api.openai.com/v1/images/generations",
+            headers={"Authorization":"Bearer " + os.environ["OPENAI_API_KEY"], "Content-Type":"application/json"},
+            json=body, timeout=180)
+        if response.status_code != 200:
+            code = response.status_code
+            try:
+                detail = response.json().get("error",{}).get("code") or response.json().get("error",{}).get("type")
+            except (ValueError, AttributeError):
+                detail = None
+            raise RuntimeError("API OpenAI HTTP " + str(code) + (" ("+str(detail)[:80]+")" if detail else ""))
+        content = response.json()["data"][0]["b64_json"]
+        raw = base64.b64decode(content, validate=True)
+        if len(raw) > 25*1024*1024:
+            raise RuntimeError("Imagem excedeu limite de tamanho")
+        with Image.open(io.BytesIO(raw)) as im:
+            im.verify()
+        with Image.open(io.BytesIO(raw)) as im:
+            if im.width > 4096 or im.height > 4096:
+                raise RuntimeError("Dimensões não permitidas")
+            converted = im.convert("RGB")
+            filename = "atlas_%03d.webp" % image_id
+            tmp = FILES / (filename + ".tmp")
+            converted.save(tmp, format="WEBP", quality=90, method=5)
+            os.replace(tmp, FILES / filename)
+    except Exception as exc:
+        error = str(exc)[:240]
+    with connection() as db:
+        if error:
+            db.execute("UPDATE images SET status='failed',last_error=? WHERE id=?", (error, image_id))
+        else:
+            db.execute("UPDATE images SET status='review',filename=?,generated_at=?,last_error=NULL WHERE id=?",
+                       (filename,utcnow(),image_id))
+        db.execute("UPDATE attempts SET finished_at=?,status=?,error=? WHERE id=?",
+                   (utcnow(), "failed" if error else "completed", error, attempt_id))
+        db.commit()
+
+@app.post("/api/generate")
+@require_auth
+def generate():
+    if not csrf_ok():
+        return jsonify(error="Sessão inválida"), 403
+    payload = request.get_json(silent=True) or {}
+    if payload.get("image_id") != PILOT_ID:
+        return jsonify(error="Piloto bloqueado: apenas imagem 001 pode ser gerada"), 403
+    if not os.environ.get("OPENAI_API_KEY"):
+        return jsonify(error="OPENAI_API_KEY não configurada"), 503
+    model = os.environ.get("IMAGE_MODEL", "gpt-image-1-mini")
+    quality = os.environ.get("IMAGE_QUALITY", "low")
+    max_attempts = max(0,int(os.environ.get("MAX_GENERATIONS_TOTAL","1")))
+    max_budget = max(0,float(os.environ.get("MAX_BUDGET_USD", ".05")))
+    estimate = reserve_estimate(model,quality)
+    with LOCK:
+        with connection() as db:
+            record = db.execute("SELECT * FROM images WHERE id=?", (PILOT_ID,)).fetchone()
+            if record["status"] not in ("pending","failed","rejected"):
+                return jsonify(error="Imagem já gerada, em avaliação ou em processamento"), 409
+            attempts = db.execute("SELECT COUNT(*) AS cnt,COALESCE(SUM(estimate_usd),0) AS total FROM attempts").fetchone()
+            if attempts["cnt"] >= max_attempts or attempts["total"]+estimate > max_budget:
+                return jsonify(error="Limite de gerações ou orçamento reservado atingido"), 403
+            prompt = (STYLE + "\nSistema: " + record["system"] + ". Tema: " + record["topic"] +
+                      ". Variação: " + record["variant"] + ". Objetivo: " + record["description"] +
+                      ". Nesta primeira imagem: representar a árvore arterial do corpo humano em vista anterior, "
+                      "com as principais artérias anatômicas em posição adequada. Sem texto ou símbolos.")
+            cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd) VALUES(?,?,?,?,?,?)",
+                             (PILOT_ID,utcnow(),"running",model,quality,estimate))
+            attempt_id = cur.lastrowid
+            db.execute("UPDATE images SET status='generating',prompt=?,model=?,quality=?,last_error=NULL WHERE id=?",
+                       (prompt,model,quality,PILOT_ID))
+            db.commit()
+        threading.Thread(target=image_job,args=(PILOT_ID,attempt_id,prompt,model,quality),daemon=True).start()
+    return jsonify(ok=True, image_id=PILOT_ID, attempt_id=attempt_id), 202
+
+@app.post("/api/decision")
+@require_auth
+def decision():
+    if not csrf_ok():
+        return jsonify(error="Sessão inválida"), 403
+    payload = request.get_json(silent=True) or {}
+    image_id = payload.get("image_id")
+    choice = payload.get("decision")
+    if choice not in ("approved","rejected"):
+        return jsonify(error="Decisão inválida"), 400
+    with connection() as db:
+        row = db.execute("SELECT status FROM images WHERE id=?", (image_id,)).fetchone()
+        if not row or row["status"] != "review":
+            return jsonify(error="Imagem indisponível para avaliação"), 409
+        db.execute("UPDATE images SET status=?,approved_at=? WHERE id=?",
+                   (choice,utcnow() if choice=="approved" else None,image_id))
+        db.commit()
+    return jsonify(ok=True)
+
+@app.get("/api/image/<int:image_id>")
+@require_auth
+def show_image(image_id):
+    with connection() as db:
+        row = db.execute("SELECT filename FROM images WHERE id=?", (image_id,)).fetchone()
+    if not row or not row["filename"]:
+        abort(404)
+    filename = Path(row["filename"]).name
+    path = FILES / filename
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype="image/webp", as_attachment=request.args.get("download") == "1",
+                     download_name=filename)
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0",port=int(os.environ.get("PORT","8080")))
