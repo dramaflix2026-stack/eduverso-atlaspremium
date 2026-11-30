@@ -311,6 +311,34 @@ def attempt_preview(attempt_id):
         abort(404)
     return send_file(path,mimetype="image/webp")
 
+@app.post("/api/reference/default")
+@require_auth
+def import_default_reference():
+    if not csrf_ok():
+        return jsonify(error="Sessão inválida"), 403
+    with LOCK:
+        if (DATA / "pilot-reference.png").is_file():
+            return jsonify(ok=True, existing=True)
+        try:
+            url = "https://eduversoai.com.br/atlas-premium/cardiovascular/anterior-1.webp"
+            with requests.get(url, timeout=(5,15), stream=True, allow_redirects=False) as response:
+                response.raise_for_status()
+                raw = bytearray()
+                for chunk in response.iter_content(65536):
+                    raw.extend(chunk)
+                    if len(raw) > 8*1024*1024:
+                        raise ValueError("Arquivo excede limite")
+            with Image.open(io.BytesIO(raw)) as im:
+                if im.width * im.height > 16000000:
+                    raise ValueError("Dimensões excedem limite")
+                im.thumbnail((768,768))
+                tmp = DATA / "default-reference.tmp"
+                im.convert("RGB").save(tmp,format="PNG")
+                os.replace(tmp,DATA / "pilot-reference.png")
+            return jsonify(ok=True)
+        except Exception:
+            return jsonify(error="Referência do Eduverso indisponível. Envie uma imagem pelo campo de upload; nenhuma geração foi cobrada."), 502
+
 @app.post("/api/reference")
 @require_auth
 def upload_reference():
