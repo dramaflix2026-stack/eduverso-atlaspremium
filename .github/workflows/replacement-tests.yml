@@ -1,0 +1,19 @@
+name: Atlas replacement regression
+on:
+  push:
+    branches: [main]
+    paths: ['app.py','replacement_jobs.json','templates/**','test_replacements.py','requirements.txt','.github/workflows/replacement-tests.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest -v test_replacements

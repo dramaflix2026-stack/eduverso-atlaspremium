@@ -646,11 +646,31 @@ def start_attempt(image_id, batch_id=None):
         future.result()
     return jsonify(ok=True, image_id=image_id, attempt_id=attempt_id), 202
 
-def run_pilot_batch(batch_id, ids):
+def replacement_eligible(db, image_id):
+    if image_id not in REPLACEMENT_JOBS:
+        return False
+    if db.execute("SELECT 1 FROM attempts WHERE image_id=? AND status IN ('queued','running')",(image_id,)).fetchone():
+        return False
+    rows=db.execute("SELECT status,filename,human_decision FROM attempts WHERE image_id=? AND prompt_version=? ORDER BY id DESC",(image_id,REPLACEMENT_VERSION)).fetchall()
+    available=lambda row: row["status"]=="completed" and row["filename"] and (FILES/Path(row["filename"]).name).is_file()
+    if any(available(row) and row["human_decision"]=="approved" for row in rows):
+        return False
+    return not (rows and available(rows[0]) and rows[0]["human_decision"] is None)
+
+def scene_specific_refusal(error):
+    # A refusal applies only to its own scene. Never retry that request automatically.
+    return "Solicitação recusada pela política de segurança do provedor" in (error or "")
+
+def run_pilot_batch(batch_id, ids, corrective=False):
     error = None
+    refused = []
     with app.app_context():
         try:
             for image_id in ids:
+                if corrective:
+                    with connection() as db:
+                        if not replacement_eligible(db,image_id):
+                            continue
                 response, status = start_attempt(image_id,batch_id)
                 if status == 409 and "fila ou em geração" in response.get_json().get("error",""):
                     continue
@@ -659,6 +679,9 @@ def run_pilot_batch(batch_id, ids):
                 with connection() as db:
                     attempt = db.execute("SELECT status,error,audit_json FROM attempts WHERE id=?",(response.get_json()["attempt_id"],)).fetchone()
                 if attempt["status"]!="completed":
+                    if corrective and scene_specific_refusal(attempt["error"]):
+                        refused.append("%03d"%image_id)
+                        continue
                     raise RuntimeError(attempt["error"] or "Falha na geração")
                 audit=json.loads(attempt["audit_json"]) if attempt["audit_json"] else {}
                 if audit.get("status")=="error" or not audit:
@@ -666,8 +689,10 @@ def run_pilot_batch(batch_id, ids):
         except Exception as exc:
             error=str(exc)[:240]
         finally:
+            notice="Cenas recusadas pelo provedor, sem repetição automática: "+", ".join(refused) if refused else None
+            detail=" | ".join(v for v in (error,notice) if v) or None
             with connection() as db:
-                db.execute("UPDATE pilot_batches SET status=?,finished_at=?,error=? WHERE id=?",("stopped" if error else "completed",utcnow(),error,batch_id))
+                db.execute("UPDATE pilot_batches SET status=?,finished_at=?,error=? WHERE id=?",("stopped" if error else "completed",utcnow(),detail,batch_id))
                 db.commit()
 
 @app.post("/api/pilot/start")
@@ -685,17 +710,21 @@ def start_pilot():
         with connection() as db:
             if db.execute("SELECT 1 FROM pilot_batches WHERE status='running'").fetchone():
                 return jsonify(error="Já existe uma execução"),409
-            ids=(request.get_json(silent=True) or {}).get("ids")
+            payload=request.get_json(silent=True) or {}
+            ids=payload.get("ids")
+            corrective=payload.get("corrective") is True
             if not isinstance(ids,list) or not ids or len(ids)>276 or any(type(i) is not int or i not in SPECS for i in ids):
                 return jsonify(error="Selecione cenas válidas para o lote"),400
             active_ids={r[0] for r in db.execute("SELECT image_id FROM attempts WHERE status IN ('queued','running')")}
-            ids=[i for i in dict.fromkeys(ids) if i not in active_ids]
+            if corrective and any(i not in REPLACEMENT_JOBS for i in ids):
+                return jsonify(error="O lote corretivo aceita apenas IDs da fila de reposição"),400
+            ids=[i for i in dict.fromkeys(ids) if i not in active_ids and (not corrective or replacement_eligible(db,i))]
             if not ids:
                 return jsonify(error="Todas as cenas escolhidas já estão na fila ou em geração"),409
             cur=db.execute("INSERT INTO pilot_batches(ids_json,status,started_at) VALUES(?,?,?)",(json.dumps(ids),"running",utcnow()))
             batch_id=cur.lastrowid
             db.commit()
-        threading.Thread(target=run_pilot_batch,args=(batch_id,ids),daemon=True).start()
+        threading.Thread(target=run_pilot_batch,args=(batch_id,ids,corrective),daemon=True).start()
     return jsonify(ok=True,batch_id=batch_id,ids=ids),202
 
 @app.post("/api/decision")
