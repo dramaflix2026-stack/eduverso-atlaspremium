@@ -88,6 +88,11 @@ def initialize():
         for name, kind in [("audit_json","TEXT"),("filename","TEXT"),("reference_sha","TEXT"),("generation_usage","TEXT"),("prompt_version","TEXT"),("human_decision","TEXT")]:
             if name not in cols:
                 db.execute("ALTER TABLE attempts ADD COLUMN "+name+" "+kind)
+        db.execute("""CREATE TABLE IF NOT EXISTS pilot_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, ids_json TEXT NOT NULL,
+            status TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT,
+            error TEXT
+        )""")
         desired = []
         order_num = 4
         for label in ["Artérias", "Veias", "Tema a confirmar", "Tema a confirmar", "Tema a confirmar"]:
@@ -108,6 +113,10 @@ def initialize():
             db.execute("UPDATE images SET topic=?,variant=?,description=?,status=CASE WHEN status='blocked' THEN 'pending' ELSE status END WHERE id=?",
                        (spec["topic"],"Cena %02d"%spec["scene_index"],spec["scene"],spec["id"]))
         db.execute("UPDATE images SET status='rejected',approved_at=NULL WHERE id=1 AND filename IS NOT NULL AND NOT EXISTS (SELECT 1 FROM attempts WHERE image_id=1 AND reference_sha IS NOT NULL AND prompt_version='manifest-v1')")
+        # A restart never resends a paid request. Mark only stale jobs.
+        db.execute("UPDATE attempts SET status='interrupted',finished_at=?,error='Execução interrompida; verifique consumo antes de repetir' WHERE status='running' AND datetime(started_at)<datetime('now','-15 minutes')",(utcnow(),))
+        db.execute("UPDATE images SET status='failed',last_error='Execução interrompida; sem repetição automática' WHERE status='generating' AND NOT EXISTS (SELECT 1 FROM attempts WHERE image_id=images.id AND status='running')")
+        db.execute("UPDATE pilot_batches SET status='stopped',finished_at=?,error='Execução interrompida; consulte histórico' WHERE status='running' AND datetime(started_at)<datetime('now','-45 minutes') AND NOT EXISTS (SELECT 1 FROM attempts WHERE status='running')",(utcnow(),))
         db.commit()
 
 initialize()
@@ -183,8 +192,10 @@ def state():
             image["pilot"]=image["id"] in PILOT_IDS
             image["audit"]=audit_by_image.get(image["id"])
         audit=audit_by_image.get(PILOT_ID)
+        batch = db.execute("SELECT * FROM pilot_batches ORDER BY id DESC LIMIT 1").fetchone()
+        batch = dict(batch) if batch else None
     configured = bool(os.environ.get("OPENAI_API_KEY"))
-    return jsonify(images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
+    return jsonify(batch=batch, images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
                    configured=configured, pilot_id=PILOT_ID, pilot_ids=sorted(PILOT_IDS), audit=audit, history=history, budget_limit_usd=float(os.environ.get("MAX_BUDGET_USD",".05")), next_reserve_usd=reserve_estimate(os.environ.get("IMAGE_MODEL","gpt-image-1-mini"),os.environ.get("IMAGE_QUALITY","medium")), reference_ready=(DATA / "pilot-reference.png").is_file(),
                    economical_pilot=(os.environ.get("IMAGE_MODEL","gpt-image-1-mini")=="gpt-image-1-mini" and os.environ.get("IMAGE_QUALITY","medium")=="medium"),
                    max_attempts=int(os.environ.get("MAX_GENERATIONS_TOTAL","1")),
@@ -206,7 +217,7 @@ def reserve_estimate(model, quality):
     }
     return rates.get(model, {}).get(quality, .25)
 
-AUDIT_KEYS = ("anatomia_visivel","textura","profundidade","identidade_visual","enquadramento","clareza_didatica")
+AUDIT_KEYS = ("correspondencia_tema","anatomia_visivel","textura","profundidade","identidade_visual","enquadramento","clareza_didatica")
 def audit_image(path, reference, prompt):
     def vision_part(p):
         with Image.open(p) as im:
@@ -218,7 +229,7 @@ def audit_image(path, reference, prompt):
         "Você é um revisor visual rigoroso de ilustrações anatômicas para ensino superior. "
         "Primeira imagem: referência estética, NÃO uma fonte de verdade anatômica. Segunda: candidata. "
         "Avalie somente evidências visíveis. Não invente precisão científica nem considere beleza prova de anatomia correta. "
-        "Notas inteiras de 0 a 10 por critério; 9 exige padrão premium, sem defeitos materiais visíveis. "
+        "Avalie correspondencia_tema separadamente: 10 somente se a cena exata pedida e suas estruturas principais estiverem visíveis. Se a referência aparecer no lugar do tema, nota 0 e problema crítico. Notas inteiras de 0 a 10 por critério; 9 exige padrão premium, sem defeitos materiais visíveis. "
         "Reprove manequim cinza, baixa textura, vasos inventados/duplicados, ausência de estruturas essenciais, "
         "Tema incorreto, estruturas faltantes, origens ou conexões incoerentes, recortes indevidos, texto, marcações ou artefatos. "
         "Qualquer incerteza anatômica importante deve constar em problemas_criticos. "
@@ -243,7 +254,7 @@ def audit_image(path, reference, prompt):
             raise ValueError("Relatório inválido")
         parsed[field]=[v[:400] for v in parsed[field]][:12]
     parsed["nota_geral"]=round(sum(notes.values())/len(notes),2)
-    parsed["status"]="pass" if min(notes.values())>=9 and not parsed["problemas_criticos"] else "fail"
+    parsed["status"]="pass" if min(notes.values())>=9 and notes["correspondencia_tema"]==10 and not parsed["problemas_criticos"] else "fail"
     parsed["model"]=body["model"]
     parsed["usage"]=result.get("usage",{})
     return parsed
@@ -388,6 +399,9 @@ def generate():
         return jsonify(error="OPENAI_API_KEY não configurada"), 503
     if not (DATA / "pilot-reference.png").is_file():
         return jsonify(error="Envie uma referência visual antes de gerar"), 400
+    return start_attempt(image_id)
+
+def start_attempt(image_id, batch_id=None):
     model = os.environ.get("IMAGE_MODEL", "gpt-image-1-mini")
     quality = os.environ.get("IMAGE_QUALITY", "medium")
     max_attempts = max(0,int(os.environ.get("MAX_GENERATIONS_TOTAL","1")))
@@ -397,6 +411,11 @@ def generate():
         return jsonify(error="Piloto econômico: somente GPT Image 1 Mini em qualidade medium autorizado. Sem troca automática de modelo."), 403
     with LOCK:
         with connection() as db:
+            active_batch = db.execute("SELECT id FROM pilot_batches WHERE status='running'").fetchone()
+            if active_batch and active_batch["id"]!=batch_id:
+                return jsonify(error="Piloto em execução no servidor"),409
+            if batch_id is not None and (not active_batch or active_batch["id"]!=batch_id):
+                return jsonify(error="Lote não está ativo"),409
             record = db.execute("SELECT * FROM images WHERE id=?", (image_id,)).fetchone()
             if db.execute("SELECT 1 FROM attempts WHERE status='running'").fetchone():
                 return jsonify(error="Já existe uma geração em andamento"), 409
@@ -405,7 +424,7 @@ def generate():
             if record["status"] not in ("pending","failed","rejected","review"):
                 return jsonify(error="Imagem já gerada, em avaliação ou em processamento"), 409
             attempts = db.execute("SELECT COUNT(*) AS cnt,COALESCE(SUM(estimate_usd),0) AS total FROM attempts").fetchone()
-            if attempts["cnt"] >= max_attempts or attempts["total"]+estimate > max_budget:
+            if attempts["cnt"] >= max_attempts or attempts["total"]+estimate > max_budget+0.0000001:
                 return jsonify(error="Limite de gerações ou orçamento reservado atingido"), 403
             spec = SPECS[image_id]
             prompt = (STYLE + " Premium medical CGI, deep saturated violet background, detailed organic textures, "
@@ -425,8 +444,61 @@ def generate():
             db.execute("UPDATE images SET status='generating',prompt=?,model=?,quality=?,last_error=NULL WHERE id=?",
                        (prompt,model,quality,image_id))
             db.commit()
+    if batch_id is None:
         threading.Thread(target=image_job,args=(image_id,attempt_id,prompt,model,quality),daemon=True).start()
+    else:
+        image_job(image_id,attempt_id,prompt,model,quality)
     return jsonify(ok=True, image_id=image_id, attempt_id=attempt_id), 202
+
+def run_pilot_batch(batch_id, ids):
+    error = None
+    with app.app_context():
+        try:
+            for image_id in ids:
+                response, status = start_attempt(image_id,batch_id)
+                if status != 202:
+                    raise RuntimeError(response.get_json().get("error","Geração bloqueada"))
+                with connection() as db:
+                    attempt = db.execute("SELECT status,error,audit_json FROM attempts WHERE id=?",(response.get_json()["attempt_id"],)).fetchone()
+                if attempt["status"]!="completed":
+                    raise RuntimeError(attempt["error"] or "Falha na geração")
+                audit=json.loads(attempt["audit_json"]) if attempt["audit_json"] else {}
+                if audit.get("status")=="error" or not audit:
+                    raise RuntimeError("Auditoria indisponível; lote interrompido sem repetir imagens")
+        except Exception as exc:
+            error=str(exc)[:240]
+        finally:
+            with connection() as db:
+                db.execute("UPDATE pilot_batches SET status=?,finished_at=?,error=? WHERE id=?",("stopped" if error else "completed",utcnow(),error,batch_id))
+                db.commit()
+
+@app.post("/api/pilot/start")
+@require_auth
+def start_pilot():
+    if not csrf_ok():
+        return jsonify(error="Sessão inválida"),403
+    if not os.environ.get("OPENAI_API_KEY") or not (DATA / "pilot-reference.png").is_file():
+        return jsonify(error="Configure a chave e a referência visual"),400
+    model=os.environ.get("IMAGE_MODEL","gpt-image-1-mini")
+    quality=os.environ.get("IMAGE_QUALITY","medium")
+    if model!="gpt-image-1-mini" or quality!="medium":
+        return jsonify(error="Modelo econômico não autorizado"),403
+    with LOCK:
+        with connection() as db:
+            if db.execute("SELECT 1 FROM pilot_batches WHERE status='running'").fetchone() or db.execute("SELECT 1 FROM attempts WHERE status='running'").fetchone():
+                return jsonify(error="Já existe uma execução"),409
+            tested={r[0] for r in db.execute("SELECT image_id FROM attempts WHERE prompt_version='manifest-v1'")}
+            ids=sorted(PILOT_IDS-tested)
+            if not ids:
+                return jsonify(error="Cinco cenas já testadas"),409
+            used=db.execute("SELECT COUNT(*),COALESCE(SUM(estimate_usd),0) FROM attempts").fetchone()
+            if used[0]+len(ids)>int(os.environ.get("MAX_GENERATIONS_TOTAL","1")) or used[1]+len(ids)*reserve_estimate(model,quality)>float(os.environ.get("MAX_BUDGET_USD",".05"))+0.0000001:
+                return jsonify(error="Orçamento ou tentativas insuficientes para o lote"),403
+            cur=db.execute("INSERT INTO pilot_batches(ids_json,status,started_at) VALUES(?,?,?)",(json.dumps(ids),"running",utcnow()))
+            batch_id=cur.lastrowid
+            db.commit()
+        threading.Thread(target=run_pilot_batch,args=(batch_id,ids),daemon=True).start()
+    return jsonify(ok=True,batch_id=batch_id,ids=ids),202
 
 @app.post("/api/decision")
 @require_auth
