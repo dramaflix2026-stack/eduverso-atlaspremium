@@ -169,17 +169,20 @@ def state():
         history = [dict(r) for r in db.execute("SELECT id,model,quality,status,estimate_usd,filename,audit_json,generation_usage,started_at FROM attempts WHERE image_id=? ORDER BY id DESC",(PILOT_ID,))]
     configured = bool(os.environ.get("OPENAI_API_KEY"))
     return jsonify(images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
-                   configured=configured, pilot_id=PILOT_ID, audit=audit, history=history, budget_limit_usd=float(os.environ.get("MAX_BUDGET_USD",".05")), next_reserve_usd=reserve_estimate(os.environ.get("IMAGE_MODEL","gpt-image-2.6-sunburst"),os.environ.get("IMAGE_QUALITY","high")), reference_ready=(DATA / "pilot-reference.png").is_file(),
+                   configured=configured, pilot_id=PILOT_ID, audit=audit, history=history, budget_limit_usd=float(os.environ.get("MAX_BUDGET_USD",".05")), next_reserve_usd=reserve_estimate(os.environ.get("IMAGE_MODEL","gpt-image-1-mini"),os.environ.get("IMAGE_QUALITY","medium")), reference_ready=(DATA / "pilot-reference.png").is_file(),
+                   economical_pilot=(os.environ.get("IMAGE_MODEL","gpt-image-1-mini")=="gpt-image-1-mini" and os.environ.get("IMAGE_QUALITY","medium")=="medium"),
                    max_attempts=int(os.environ.get("MAX_GENERATIONS_TOTAL","1")),
-                   model=os.environ.get("IMAGE_MODEL", "gpt-image-2.6-sunburst"),
-                   quality=os.environ.get("IMAGE_QUALITY", "low"))
+                   model=os.environ.get("IMAGE_MODEL", "gpt-image-1-mini"),
+                   quality=os.environ.get("IMAGE_QUALITY", "medium"))
 
 def csrf_ok():
     return hmac.compare_digest(request.headers.get("X-CSRF-Token",""), session.get("csrf",""))
 
 def reserve_estimate(model, quality):
+    if model == "gpt-image-1-mini" and quality == "medium":
+        return max(.011, float(os.environ.get("PILOT_RESERVE_USD","0.02")))
     if model == "gpt-image-2.6-sunburst":
-        return float(os.environ.get("PILOT_RESERVE_USD","0.25"))
+        return .25
     rates = {
         "gpt-image-1-mini": {"low":.005,"medium":.011,"high":.036},
         "gpt-image-2": {"low":.006,"medium":.053,"high":.211},
@@ -191,7 +194,7 @@ AUDIT_KEYS = ("anatomia_visivel","textura","profundidade","identidade_visual","e
 def audit_image(path, reference, prompt):
     def vision_part(p):
         with Image.open(p) as im:
-            im.thumbnail((1024,1024))
+            im.thumbnail((768,768))
             buf = io.BytesIO()
             im.convert("RGB").save(buf,format="JPEG",quality=92)
         return {"type":"input_image","image_url":"data:image/jpeg;base64,"+base64.b64encode(buf.getvalue()).decode(),"detail":"high"}
@@ -320,7 +323,7 @@ def upload_reference():
         with Image.open(uploaded.stream) as im:
             if im.width * im.height > 16000000:
                 return jsonify(error="Imagem muito grande"), 400
-            im.thumbnail((1536,1536))
+            im.thumbnail((768,768))
             tmp = DATA / "pilot-reference.tmp"
             im.convert("RGB").save(tmp, format="PNG")
             os.replace(tmp, DATA / "pilot-reference.png")
@@ -340,11 +343,13 @@ def generate():
         return jsonify(error="OPENAI_API_KEY não configurada"), 503
     if not (DATA / "pilot-reference.png").is_file():
         return jsonify(error="Envie uma referência visual antes de gerar"), 400
-    model = os.environ.get("IMAGE_MODEL", "gpt-image-2.6-sunburst")
-    quality = os.environ.get("IMAGE_QUALITY", "low")
+    model = os.environ.get("IMAGE_MODEL", "gpt-image-1-mini")
+    quality = os.environ.get("IMAGE_QUALITY", "medium")
     max_attempts = max(0,int(os.environ.get("MAX_GENERATIONS_TOTAL","1")))
     max_budget = max(0,float(os.environ.get("MAX_BUDGET_USD", ".05")))
     estimate = reserve_estimate(model,quality)
+    if model != "gpt-image-1-mini" or quality != "medium":
+        return jsonify(error="Piloto econômico: somente GPT Image 1 Mini em qualidade medium autorizado. Sem troca automática de modelo."), 403
     with LOCK:
         with connection() as db:
             record = db.execute("SELECT * FROM images WHERE id=?", (PILOT_ID,)).fetchone()
