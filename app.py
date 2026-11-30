@@ -204,7 +204,7 @@ def image_job(image_id, attempt_id, prompt, model, quality):
             if im.width > 4096 or im.height > 4096:
                 raise RuntimeError("Dimensões não permitidas")
             converted = im.convert("RGB")
-            filename = "atlas_%03d.webp" % image_id
+            filename = "atlas_%03d_attempt_%03d.webp" % (image_id, attempt_id)
             tmp = FILES / (filename + ".tmp")
             converted.save(tmp, format="WEBP", quality=90, method=5)
             os.replace(tmp, FILES / filename)
@@ -238,15 +238,18 @@ def generate():
     with LOCK:
         with connection() as db:
             record = db.execute("SELECT * FROM images WHERE id=?", (PILOT_ID,)).fetchone()
-            if record["status"] not in ("pending","failed","rejected"):
+            if record["status"] not in ("pending","failed","rejected","review"):
                 return jsonify(error="Imagem já gerada, em avaliação ou em processamento"), 409
             attempts = db.execute("SELECT COUNT(*) AS cnt,COALESCE(SUM(estimate_usd),0) AS total FROM attempts").fetchone()
             if attempts["cnt"] >= max_attempts or attempts["total"]+estimate > max_budget:
                 return jsonify(error="Limite de gerações ou orçamento reservado atingido"), 403
             prompt = (STYLE + "\nSistema: " + record["system"] + ". Tema: " + record["topic"] +
                       ". Variação: " + record["variant"] + ". Objetivo: " + record["description"] +
-                      ". Nesta primeira imagem: representar a árvore arterial do corpo humano em vista anterior, "
-                      "com as principais artérias anatômicas em posição adequada. Sem texto ou símbolos.")
+                      ". Prancha médica de corpo inteiro em vista anterior ortográfica, da cabeça aos pés, mãos e pés integralmente visíveis, margem livre de 8% em todos os lados. "
+                      "Mostrar exclusivamente a árvore arterial sistêmica principal sobre silhueta humana neutra cinza-clara sem músculos expostos. "
+                      "Aorta ascendente, arco aórtico com três ramos usuais, aorta descendente, carótidas, subclávias, braquiais, radiais, ulnares, ilíacas comuns e externas, femorais, poplíteas e tibiais em trajetos anatomicamente coerentes. "
+                      "Sem rede capilar decorativa, sem veias, sem vasos inventados, sem brilho vermelho intenso. Coração discreto em posição anatômica. "
+                      "Renderização médica limpa, vasos vermelho natural fosco, fundo roxo uniforme, iluminação neutra, contornos nítidos. Sem texto ou símbolos.")
             cur = db.execute("INSERT INTO attempts (image_id,started_at,status,model,quality,estimate_usd) VALUES(?,?,?,?,?,?)",
                              (PILOT_ID,utcnow(),"running",model,quality,estimate))
             attempt_id = cur.lastrowid
