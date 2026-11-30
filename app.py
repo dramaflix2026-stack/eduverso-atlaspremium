@@ -80,7 +80,7 @@ def initialize():
             error TEXT
         )""")
         cols = {r[1] for r in db.execute("PRAGMA table_info(attempts)")}
-        for name, kind in [("audit_json","TEXT"),("filename","TEXT"),("reference_sha","TEXT")]:
+        for name, kind in [("audit_json","TEXT"),("filename","TEXT"),("reference_sha","TEXT"),("generation_usage","TEXT")]:
             if name not in cols:
                 db.execute("ALTER TABLE attempts ADD COLUMN "+name+" "+kind)
         desired = []
@@ -166,17 +166,20 @@ def state():
         used = db.execute("SELECT COUNT(*) AS count, COALESCE(SUM(estimate_usd),0) AS budget FROM attempts").fetchone()
         latest = db.execute("SELECT id,audit_json,filename FROM attempts WHERE image_id=? AND status='completed' ORDER BY id DESC LIMIT 1",(PILOT_ID,)).fetchone()
         audit = json.loads(latest["audit_json"]) if latest and latest["audit_json"] else None
+        history = [dict(r) for r in db.execute("SELECT id,model,quality,status,estimate_usd,filename,audit_json,generation_usage,started_at FROM attempts WHERE image_id=? ORDER BY id DESC",(PILOT_ID,))]
     configured = bool(os.environ.get("OPENAI_API_KEY"))
     return jsonify(images=images, attempts=used["count"], estimated_reserved_usd=round(used["budget"], 4),
-                   configured=configured, pilot_id=PILOT_ID, audit=audit, reference_ready=(DATA / "pilot-reference.png").is_file(),
+                   configured=configured, pilot_id=PILOT_ID, audit=audit, history=history, budget_limit_usd=float(os.environ.get("MAX_BUDGET_USD",".05")), next_reserve_usd=reserve_estimate(os.environ.get("IMAGE_MODEL","gpt-image-2.6-sunburst"),os.environ.get("IMAGE_QUALITY","high")), reference_ready=(DATA / "pilot-reference.png").is_file(),
                    max_attempts=int(os.environ.get("MAX_GENERATIONS_TOTAL","1")),
-                   model=os.environ.get("IMAGE_MODEL", "gpt-image-1-mini"),
+                   model=os.environ.get("IMAGE_MODEL", "gpt-image-2.6-sunburst"),
                    quality=os.environ.get("IMAGE_QUALITY", "low"))
 
 def csrf_ok():
     return hmac.compare_digest(request.headers.get("X-CSRF-Token",""), session.get("csrf",""))
 
 def reserve_estimate(model, quality):
+    if model == "gpt-image-2.6-sunburst":
+        return float(os.environ.get("PILOT_RESERVE_USD","0.25"))
     rates = {
         "gpt-image-1-mini": {"low":.005,"medium":.011,"high":.036},
         "gpt-image-2": {"low":.006,"medium":.053,"high":.211},
@@ -230,11 +233,15 @@ def image_job(image_id, attempt_id, prompt, model, quality):
     error = None
     filename = None
     audit = None
+    generation_usage = None
     reference = DATA / ("reference-attempt-%03d.png" % attempt_id)
     try:
         body = {"model":model,"prompt":prompt,"size":"1024x1024","quality":quality,"n":1,"output_format":"png"}
         if model == "gpt-image-1.5":
             body["input_fidelity"]="high"
+        if model == "gpt-image-2.6-sunburst":
+            body["complexity"]="high"
+            body["background"]="opaque"
         with reference.open("rb") as ref:
             response = requests.post(
                 "https://api.openai.com/v1/images/edits",
@@ -248,7 +255,9 @@ def image_job(image_id, attempt_id, prompt, model, quality):
             except (ValueError, AttributeError):
                 detail = None
             raise RuntimeError("API OpenAI HTTP " + str(code) + (" ("+str(detail)[:80]+")" if detail else ""))
-        content = response.json()["data"][0]["b64_json"]
+        result = response.json()
+        generation_usage = result.get("usage")
+        content = result["data"][0]["b64_json"]
         raw = base64.b64decode(content, validate=True)
         if len(raw) > 25*1024*1024:
             raise RuntimeError("Imagem excedeu limite de tamanho")
@@ -275,9 +284,29 @@ def image_job(image_id, attempt_id, prompt, model, quality):
         else:
             db.execute("UPDATE images SET status='review',filename=?,generated_at=?,last_error=NULL WHERE id=?",
                        (filename,utcnow(),image_id))
-        db.execute("UPDATE attempts SET finished_at=?,status=?,error=?,audit_json=?,filename=? WHERE id=?",
-                   (utcnow(), "failed" if error else "completed", error, json.dumps(audit,ensure_ascii=False) if audit else None,filename if not error else None,attempt_id))
+        db.execute("UPDATE attempts SET finished_at=?,status=?,error=?,audit_json=?,filename=?,generation_usage=? WHERE id=?",
+                   (utcnow(), "failed" if error else "completed", error, json.dumps(audit,ensure_ascii=False) if audit else None,filename if not error else None,json.dumps(generation_usage) if generation_usage else None,attempt_id))
         db.commit()
+
+@app.get("/api/reference")
+@require_auth
+def reference_preview():
+    path=DATA / "pilot-reference.png"
+    if not path.is_file():
+        abort(404)
+    return send_file(path,mimetype="image/png")
+
+@app.get("/api/attempt/<int:attempt_id>/image")
+@require_auth
+def attempt_preview(attempt_id):
+    with connection() as db:
+        row=db.execute("SELECT filename FROM attempts WHERE id=? AND image_id=? AND status='completed'",(attempt_id,PILOT_ID)).fetchone()
+    if not row or not row["filename"]:
+        abort(404)
+    path=FILES / Path(row["filename"]).name
+    if not path.is_file():
+        abort(404)
+    return send_file(path,mimetype="image/webp")
 
 @app.post("/api/reference")
 @require_auth
@@ -311,7 +340,7 @@ def generate():
         return jsonify(error="OPENAI_API_KEY não configurada"), 503
     if not (DATA / "pilot-reference.png").is_file():
         return jsonify(error="Envie uma referência visual antes de gerar"), 400
-    model = os.environ.get("IMAGE_MODEL", "gpt-image-1-mini")
+    model = os.environ.get("IMAGE_MODEL", "gpt-image-2.6-sunburst")
     quality = os.environ.get("IMAGE_QUALITY", "low")
     max_attempts = max(0,int(os.environ.get("MAX_GENERATIONS_TOTAL","1")))
     max_budget = max(0,float(os.environ.get("MAX_BUDGET_USD", ".05")))
