@@ -1,0 +1,44 @@
+[
+  {
+    "id": 252,
+    "filename": "252.webp",
+    "system": "sentidos",
+    "topic": "Retina",
+    "scene": "Fóvea central e região macular",
+    "priority": "P1",
+    "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte da mácula com depressão foveal e camadas retinianas deslocadas lateralmente; disco óptico distinto.",
+    "review": {
+      "previous_issue": "Imagem retida: A estrutura central lembra uma íris com pupila no interior do globo e os vasos convergem em posição distinta da saída do nervo óptico.",
+      "required": "Corte da mácula com depressão foveal e camadas retinianas deslocadas lateralmente; disco óptico distinto.",
+      "status": "awaiting_generation_and_review"
+    }
+  },
+  {
+    "id": 253,
+    "filename": "253.webp",
+    "system": "sentidos",
+    "topic": "Nervo óptico",
+    "scene": "Nervo óptico desde o globo até o quiasma",
+    "priority": "P1",
+    "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Vista inferior das órbitas e encéfalo com dois nervos ópticos saindo posteriormente dos globos e chegando a um único quiasma.",
+    "review": {
+      "previous_issue": "Imagem retida: Um único olho apresenta feixes que percorrem sua superfície e se conectam a massas encefálicas sem representar a via óptica normal.",
+      "required": "Vista inferior das órbitas e encéfalo com dois nervos ópticos saindo posteriormente dos globos e chegando a um único quiasma.",
+      "status": "awaiting_generation_and_review"
+    }
+  },
+  {
+    "id": 254,
+    "filename": "254.webp",
+    "system": "sentidos",
+    "topic": "Nervo óptico",
+    "scene": "Disco óptico e emergência do nervo",
+    "priority": "P1",
+    "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte posterior ocular mostrando fibras retinianas convergindo no disco óptico e saindo através da esclera no nervo óptico.",
+    "review": {
+      "previous_issue": "Imagem retida: O feixe nervoso aparece projetado sobre a face interna da retina como um disco elevado e desproporcional, sem relação confiável com a saída posterior do nervo.",
+      "required": "Corte posterior ocular mostrando fibras retinianas convergindo no disco óptico e saindo através da esclera no nervo óptico.",
+      "status": "awaiting_generation_and_review"
+    }
+  }
+]

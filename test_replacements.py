@@ -16,6 +16,11 @@ import app as studio
 
 class ReplacementTests(unittest.TestCase):
     def setUp(self):
+        fixture_path=Path(__file__).parent / "replacement_test_fixtures.json"
+        fixture={j["id"]:j for j in json.loads(fixture_path.read_text(encoding="utf-8"))}
+        patcher=patch.dict(studio.REPLACEMENT_JOBS,fixture,clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         with studio.connection() as db:
             db.execute("DELETE FROM attempts")
             db.execute("DELETE FROM pilot_batches")
@@ -36,8 +41,13 @@ class ReplacementTests(unittest.TestCase):
                 db.execute("UPDATE attempts SET filename=? WHERE id=?",(name,ident))
             return ident
     def test_inventory_and_priorities(self):
-        self.assertEqual(len(studio.REPLACEMENT_JOBS),13)
+        self.assertEqual(set(studio.REPLACEMENT_JOBS),{252,253,254})
         self.assertEqual({i for i,j in studio.REPLACEMENT_JOBS.items() if j["priority"]=="P0"},set())
+    def test_empty_production_queue_rejects_corrective_batch(self):
+        with patch.dict(studio.REPLACEMENT_JOBS,{},clear=True), patch.object(studio.threading,"Thread") as thread:
+            response=self.client.post("/api/pilot/start",json={"ids":[252],"corrective":True},headers=self.headers)
+            self.assertEqual(response.status_code,400)
+            thread.assert_not_called()
     def test_old_approval_does_not_skip_correction(self):
         self.attempt(252,"manifest-v4","approved")
         with studio.connection() as db:
