@@ -41,7 +41,7 @@ SPECS = {x["id"]:x for x in MANIFEST}
 PILOT_IDS = {x["id"] for x in MANIFEST if x["pilot"]}
 REPLACEMENT_VERSION = "replacement-v1"
 REPLACEMENT_JOBS = {j["id"]: j for j in json.loads((Path(__file__).parent / "replacement_jobs.json").read_text(encoding="utf-8"))["jobs"]}
-assert len(REPLACEMENT_JOBS) == 110 and set(REPLACEMENT_JOBS).issubset(SPECS)
+assert len(REPLACEMENT_JOBS) == 84 and set(REPLACEMENT_JOBS).issubset(SPECS)
 assert len(SPECS)==276 and len(PILOT_IDS)==5
 INDIVIDUAL_IDS = set(SPECS)
 VARIANTS = [

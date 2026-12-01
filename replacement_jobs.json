@@ -5,7 +5,7 @@
   "format": "webp",
   "width": 1024,
   "height": 1024,
-  "notes": "Briefs de geração, não validação anatômica. Priorizar as seis ausentes. Gerar uma cena por arquivo, conferir individualmente e não publicar automaticamente. Para IDs retidos, preservar original até revisão; enviar reposição com nome numérico exato. Coordenadas serão remapeadas após aprovação.",
+  "notes": "Briefs de geração, não validação anatômica. Priorizar as seis ausentes. Gerar uma cena por arquivo, conferir individualmente e não publicar automaticamente. Para IDs retidos, preservar original até revisão; enviar reposição com nome numérico exato. Coordenadas serão remapeadas após aprovação. Segunda revisão do Eduverso: 26 cenas existentes recuperadas; não gerar novamente esses IDs.",
   "jobs": [
     {
       "id": 7,
@@ -120,20 +120,6 @@
       }
     },
     {
-      "id": 68,
-      "filename": "068.webp",
-      "system": "digestorio",
-      "topic": "Fígado",
-      "scene": "Lóbulo hepático com sinusoides e tríades portais",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Lóbulo hepático clássico em corte esquemático microscópico, veia central, placas de hepatócitos, sinusoides radiais e tríades portais periféricas distintas.",
-      "review": {
-        "previous_issue": "Imagem retida: não demonstra de modo confiável a microarquitetura do lóbulo, sinusoides e tríades portais.",
-        "required": "Lóbulo hepático clássico em corte esquemático microscópico, veia central, placas de hepatócitos, sinusoides radiais e tríades portais periféricas distintas.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 78,
       "filename": "078.webp",
       "system": "digestorio",
@@ -232,20 +218,6 @@
       }
     },
     {
-      "id": 95,
-      "filename": "095.webp",
-      "system": "urinario",
-      "topic": "Ureteres",
-      "scene": "Corte da parede ureteral com urotélio",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte transversal do ureter com lúmen irregular estrelado, urotélio estratificado, lâmina própria, musculatura lisa e adventícia; sem células gigantes.",
-      "review": {
-        "previous_issue": "Imagem retida: O corte exibe cavidades e estruturas celulares exageradas, sem distinção confiável das camadas ureterais.",
-        "required": "Corte transversal do ureter com lúmen irregular estrelado, urotélio estratificado, lâmina própria, musculatura lisa e adventícia; sem células gigantes.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 96,
       "filename": "096.webp",
       "system": "urinario",
@@ -298,20 +270,6 @@
       "review": {
         "previous_issue": "Imagem retida: A topografia dos órgãos e o trajeto uretral aparecem deformados e não permitem delimitar os segmentos corretamente.",
         "required": "Corte mediano masculino adulto com bexiga, próstata abaixo do colo e trajeto uretral contínuo pelas porções prostática, membranosa e esponjosa.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 103,
-      "filename": "103.webp",
-      "system": "urinario",
-      "topic": "Uretra",
-      "scene": "Corte transversal de parede uretral",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte transversal de um segmento uretral, luz única, mucosa e parede circundante; não representar colo vesical ou esfíncteres como se fossem camadas.",
-      "review": {
-        "previous_issue": "Imagem retida: O corte não diferencia com segurança o colo vesical e o esfíncter uretral externo.",
-        "required": "Corte transversal de um segmento uretral, luz única, mucosa e parede circundante; não representar colo vesical ou esfíncteres como se fossem camadas.",
         "status": "awaiting_generation_and_review"
       }
     },
@@ -484,48 +442,6 @@
       }
     },
     {
-      "id": 120,
-      "filename": "120.webp",
-      "system": "endocrino",
-      "topic": "Hipotálamo",
-      "scene": "Sistema porta hipofisário em contexto",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Ampliação da eminência mediana, plexo capilar primário, veias porta descendo pela haste e plexo secundário na adeno-hipófise.",
-      "review": {
-        "previous_issue": "Imagem retida: Os vasos não apresentam dois plexos capilares conectados por veias porta de modo reconhecível.",
-        "required": "Ampliação da eminência mediana, plexo capilar primário, veias porta descendo pela haste e plexo secundário na adeno-hipófise.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 121,
-      "filename": "121.webp",
-      "system": "endocrino",
-      "topic": "Hipófise",
-      "scene": "Hipófise na sela túrcica em corte sagital",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte sagital com hipófise alojada na sela do esfenoide, seio esfenoidal inferior e quiasma óptico superior.",
-      "review": {
-        "previous_issue": "Imagem retida: A glândula não se distingue da estrutura espiralada na região selar; a relação com o seio esfenoidal é imprecisa.",
-        "required": "Corte sagital com hipófise alojada na sela do esfenoide, seio esfenoidal inferior e quiasma óptico superior.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 122,
-      "filename": "122.webp",
-      "system": "endocrino",
-      "topic": "Hipófise",
-      "scene": "Adeno-hipófise e neuro-hipófise em corte",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte da hipófise com lobo anterior glandular e posterior neural contínuo à haste; sem inscrições.",
-      "review": {
-        "previous_issue": "Imagem retida: Há inscrições incorporadas à imagem, com grafia incorreta; requer versão sem texto para o padrão interativo.",
-        "required": "Corte da hipófise com lobo anterior glandular e posterior neural contínuo à haste; sem inscrições.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 123,
       "filename": "123.webp",
       "system": "endocrino",
@@ -610,20 +526,6 @@
       }
     },
     {
-      "id": 139,
-      "filename": "139.webp",
-      "system": "endocrino",
-      "topic": "Pâncreas",
-      "scene": "Corte com ácinos exócrinos e ilhotas",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Ácinos exócrinos com ductos pequenos e ilhotas endócrinas vascularizadas sem conexão ductal direta.",
-      "review": {
-        "previous_issue": "Imagem retida: O trajeto tubular aparenta conectar-se à ilhota, sugerindo indevidamente secreção endócrina por ductos.",
-        "required": "Ácinos exócrinos com ductos pequenos e ilhotas endócrinas vascularizadas sem conexão ductal direta.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 140,
       "filename": "140.webp",
       "system": "endocrino",
@@ -634,20 +536,6 @@
       "review": {
         "previous_issue": "Imagem retida: As massas coloridas macroscópicas não permitem distinguir tipos celulares; cores sem legenda não identificam células alfa ou beta.",
         "required": "Ilhota com células endócrinas intercaladas e rede capilar; cores apenas ilustrativas, sem sugerir identificação celular inequívoca.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 141,
-      "filename": "141.webp",
-      "system": "endocrino",
-      "topic": "Pineal",
-      "scene": "Pineal em corte sagital do encéfalo",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte sagital mediano encefálico com pineal posterior ao tálamo e superior aos colículos.",
-      "review": {
-        "previous_issue": "Imagem retida: A glândula pineal não está individualizada posteriormente ao tálamo.",
-        "required": "Corte sagital mediano encefálico com pineal posterior ao tálamo e superior aos colículos.",
         "status": "awaiting_generation_and_review"
       }
     },
@@ -718,34 +606,6 @@
       "review": {
         "previous_issue": "Imagem retida: O oócito aparece livre em uma cavidade ampla, sem relações confiáveis com zona pelúcida, corona radiata e cúmulo.",
         "required": "Folículo antral em corte: oócito envolto por zona pelúcida e corona radiata, aderido ao cúmulo, antro e camadas da teca.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 148,
-      "filename": "148.webp",
-      "system": "endocrino",
-      "topic": "Gônadas",
-      "scene": "Túbulos seminíferos e células intersticiais em corte",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Cortes de túbulos seminíferos com luz, epitélio germinativo estratificado e tecido intersticial com células de Leydig.",
-      "review": {
-        "previous_issue": "Imagem retida: Os compartimentos lobulados não demonstram organização tubular, epitélio germinativo ou células de Leydig distinguíveis.",
-        "required": "Cortes de túbulos seminíferos com luz, epitélio germinativo estratificado e tecido intersticial com células de Leydig.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 155,
-      "filename": "155.webp",
-      "system": "linfatico",
-      "topic": "Linfonodos",
-      "scene": "Corte com córtex, paracórtex e medula",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Linfonodo em corte com cápsula, folículos corticais periféricos, paracórtex profundo e cordões/seios medulares junto ao hilo.",
-      "review": {
-        "previous_issue": "Imagem retida: A estrutura central ramificada e os compartimentos periféricos não distinguem córtex, paracórtex e medula com segurança.",
-        "required": "Linfonodo em corte com cápsula, folículos corticais periféricos, paracórtex profundo e cordões/seios medulares junto ao hilo.",
         "status": "awaiting_generation_and_review"
       }
     },
@@ -904,20 +764,6 @@
       }
     },
     {
-      "id": 173,
-      "filename": "173.webp",
-      "system": "linfatico",
-      "topic": "Circulação linfática",
-      "scene": "Rede linfática regional até ducto torácico",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Rede linfática profunda com ducto torácico ascendendo no tórax e terminando no ângulo venoso esquerdo; drenagem assimétrica.",
-      "review": {
-        "previous_issue": "Imagem retida: A rede central simétrica e superficial não representa o curso profundo do ducto torácico nem a drenagem venosa assimétrica.",
-        "required": "Rede linfática profunda com ducto torácico ascendendo no tórax e terminando no ângulo venoso esquerdo; drenagem assimétrica.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 174,
       "filename": "174.webp",
       "system": "linfatico",
@@ -988,20 +834,6 @@
       }
     },
     {
-      "id": 188,
-      "filename": "188.webp",
-      "system": "reprodutor",
-      "topic": "Útero",
-      "scene": "Colo uterino e fórnices vaginais",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte mediano de colo uterino projetando-se na porção superior da vagina, fórnices anterior e posterior visíveis; sem tubas.",
-      "review": {
-        "previous_issue": "Imagem retida: As tubas formam anéis fechados fundidos aos ovários, sem fímbrias ou abertura peritoneal demonstráveis.",
-        "required": "Corte mediano de colo uterino projetando-se na porção superior da vagina, fórnices anterior e posterior visíveis; sem tubas.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 192,
       "filename": "192.webp",
       "system": "reprodutor",
@@ -1054,20 +886,6 @@
       "review": {
         "previous_issue": "Imagem retida: Os trajetos tubulares expostos e interligados não permitem distinguir túbulos seminíferos, rede testicular e ductos eferentes.",
         "required": "Corte do testículo com túbulos seminíferos convergindo nos túbulos retos, rede testicular, ductos eferentes e epidídimo.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 207,
-      "filename": "207.webp",
-      "system": "reprodutor",
-      "topic": "Próstata",
-      "scene": "Corte axial com zonas prostáticas",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte axial da próstata ao nível da uretra prostática, zonas periférica, central e de transição em relação ao lúmen; não desenhar trígono vesical.",
-      "review": {
-        "previous_issue": "Imagem retida: A presença de múltiplos orifícios vesicais sem correspondência com os dois óstios ureterais impede identificação segura do trígono.",
-        "required": "Corte axial da próstata ao nível da uretra prostática, zonas periférica, central e de transição em relação ao lúmen; não desenhar trígono vesical.",
         "status": "awaiting_generation_and_review"
       }
     },
@@ -1128,76 +946,6 @@
       }
     },
     {
-      "id": 215,
-      "filename": "215.webp",
-      "system": "tegumentar",
-      "topic": "Epiderme",
-      "scene": "Junção dermoepidérmica e camada basal",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte de pele com camada basal seguindo a junção ondulada com derme papilar, sem misturar tecido adiposo com epiderme.",
-      "review": {
-        "previous_issue": "Imagem retida: A figura associa uma camada córnea muito espessa a um pelo e não distingue derme de tecido adiposo; a disposição dos anexos é ambígua.",
-        "required": "Corte de pele com camada basal seguindo a junção ondulada com derme papilar, sem misturar tecido adiposo com epiderme.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 216,
-      "filename": "216.webp",
-      "system": "tegumentar",
-      "topic": "Epiderme",
-      "scene": "Camada córnea e queratinócitos em detalhe",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Ampliação de epiderme estratificada, camada córnea superficial de células achatadas e queratinócitos progressivamente diferenciados.",
-      "review": {
-        "previous_issue": "Imagem retida: As grandes estruturas arredondadas abaixo da camada superficial e o ducto glandular interrompido não representam uma organização histológica confiável.",
-        "required": "Ampliação de epiderme estratificada, camada córnea superficial de células achatadas e queratinócitos progressivamente diferenciados.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 228,
-      "filename": "228.webp",
-      "system": "tegumentar",
-      "topic": "Pelos",
-      "scene": "Folículo com glândula sebácea e músculo eretor",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Folículo piloso com glândula sebácea abrindo no folículo e músculo eretor ligando derme superficial ao folículo.",
-      "review": {
-        "previous_issue": "Imagem retida: O feixe muscular aparece separado do folículo e prolongado até o tecido profundo, sem inserções anatômicas coerentes.",
-        "required": "Folículo piloso com glândula sebácea abrindo no folículo e músculo eretor ligando derme superficial ao folículo.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 230,
-      "filename": "230.webp",
-      "system": "tegumentar",
-      "topic": "Unhas",
-      "scene": "Corte longitudinal com matriz e leito",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte longitudinal de dedo distal com lâmina ungueal, matriz proximal, leito, borda livre distal e falange.",
-      "review": {
-        "previous_issue": "Imagem retida: A orientação da borda livre e a organização das camadas profundas do dedo são ambíguas; matriz e falange não são demonstradas.",
-        "required": "Corte longitudinal de dedo distal com lâmina ungueal, matriz proximal, leito, borda livre distal e falange.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 234,
-      "filename": "234.webp",
-      "system": "tegumentar",
-      "topic": "Glândulas",
-      "scene": "Glândula sudorípara écrina e ducto",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Glândula écrina enovelada na derme profunda com ducto fino contínuo até poro rente à superfície.",
-      "review": {
-        "previous_issue": "Imagem retida: O ducto se prolonga muito acima da superfície da pele como um tubo externo; não representa a abertura normal de um poro sudoríparo.",
-        "required": "Glândula écrina enovelada na derme profunda com ducto fino contínuo até poro rente à superfície.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 235,
       "filename": "235.webp",
       "system": "tegumentar",
@@ -1226,20 +974,6 @@
       }
     },
     {
-      "id": 239,
-      "filename": "239.webp",
-      "system": "tegumentar",
-      "topic": "Receptores",
-      "scene": "Corpúsculo de Pacini na derme profunda",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corpúsculo de Pacini lamelar em derme profunda ou hipoderme com axônio central, coberto por pele intacta.",
-      "review": {
-        "previous_issue": "Imagem retida: O receptor ocupa a epiderme e ultrapassa a superfície, em vez de situar-se predominantemente na derme profunda ou hipoderme.",
-        "required": "Corpúsculo de Pacini lamelar em derme profunda ou hipoderme com axônio central, coberto por pele intacta.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 240,
       "filename": "240.webp",
       "system": "tegumentar",
@@ -1264,34 +998,6 @@
       "review": {
         "previous_issue": "Imagem retida: A massa elevada não permite distinguir coágulo, crosta ou tecido de granulação; a arquitetura da ferida não é demonstrada.",
         "required": "Corte didático não gráfico de lesão cutânea superficial recente com coágulo localizado no defeito epidérmico e margens reconhecíveis.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 247,
-      "filename": "247.webp",
-      "system": "sentidos",
-      "topic": "Olho",
-      "scene": "Segmento anterior com íris e câmara anterior",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte sagital do segmento anterior ocular, córnea, câmara anterior com humor aquoso, íris diante do cristalino e pupila central.",
-      "review": {
-        "previous_issue": "Imagem retida: A íris com pupila aparece sobre a face do cristalino em uma perspectiva incompatível com o corte apresentado; as relações do segmento anterior ficam ambíguas.",
-        "required": "Corte sagital do segmento anterior ocular, córnea, câmara anterior com humor aquoso, íris diante do cristalino e pupila central.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 251,
-      "filename": "251.webp",
-      "system": "sentidos",
-      "topic": "Retina",
-      "scene": "Cones e bastonetes em detalhe",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Ampliação retiniana com bastonetes alongados e cones afilados, segmentos internos e externos e conexões sinápticas orientadas.",
-      "review": {
-        "previous_issue": "Imagem retida: Os grupos coloridos têm praticamente a mesma forma tubular e conexões neuronais indistintas; não demonstram diferenças morfológicas confiáveis entre cones e bastonetes.",
-        "required": "Ampliação retiniana com bastonetes alongados e cones afilados, segmentos internos e externos e conexões sinápticas orientadas.",
         "status": "awaiting_generation_and_review"
       }
     },
@@ -1408,20 +1114,6 @@
       }
     },
     {
-      "id": 265,
-      "filename": "265.webp",
-      "system": "sentidos",
-      "topic": "Cóclea",
-      "scene": "Cóclea espiral isolada",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Cóclea tridimensional em espiral ao redor do modíolo ósseo, com base e ápice reconhecíveis.",
-      "review": {
-        "previous_issue": "Imagem retida: O modelo espiral plano não demonstra o modíolo nem a organização dos três compartimentos cocleares; os feixes nervosos parecem ocupar o lúmen.",
-        "required": "Cóclea tridimensional em espiral ao redor do modíolo ósseo, com base e ápice reconhecíveis.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 266,
       "filename": "266.webp",
       "system": "sentidos",
@@ -1450,20 +1142,6 @@
       }
     },
     {
-      "id": 270,
-      "filename": "270.webp",
-      "system": "sentidos",
-      "topic": "Vestibular",
-      "scene": "Utrículo e sáculo",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Vestíbulo membranoso com utrículo e sáculo distintos, conexões aos ductos semicirculares e ducto coclear sem massas gigantes.",
-      "review": {
-        "previous_issue": "Imagem retida: As massas esféricas desproporcionais e as alças fundidas não permitem identificar de forma confiável os órgãos otolíticos e suas máculas.",
-        "required": "Vestíbulo membranoso com utrículo e sáculo distintos, conexões aos ductos semicirculares e ducto coclear sem massas gigantes.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 271,
       "filename": "271.webp",
       "system": "sentidos",
@@ -1474,20 +1152,6 @@
       "review": {
         "previous_issue": "Imagem retida: A cavidade aberta não demonstra a crista ampular e a cúpula gelatinosa; não permite localizar as estruturas responsáveis pela transdução.",
         "required": "Corte de ampola semicircular mostrando crista sensorial elevada e cúpula gelatinosa atravessando a luz.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 272,
-      "filename": "272.webp",
-      "system": "sentidos",
-      "topic": "Vestibular",
-      "scene": "Mácula vestibular com membrana otolítica",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte de mácula vestibular com epitélio sensorial, estereocílios, membrana otolítica e pequenos otocônios acima.",
-      "review": {
-        "previous_issue": "Imagem retida: A massa granular ocupa quase toda a cavidade e não apresenta membrana otolítica e epitélio sensorial distinguíveis com segurança.",
-        "required": "Corte de mácula vestibular com epitélio sensorial, estereocílios, membrana otolítica e pequenos otocônios acima.",
         "status": "awaiting_generation_and_review"
       }
     },
@@ -1506,20 +1170,6 @@
       }
     },
     {
-      "id": 274,
-      "filename": "274.webp",
-      "system": "sentidos",
-      "topic": "Olfato e paladar",
-      "scene": "Epitélio olfatório e axônios em detalhe",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Epitélio olfatório pseudoestratificado com neurônios bipolares, células de sustentação, basais, cílios apicais e axônios basais.",
-      "review": {
-        "previous_issue": "Imagem retida: As células uniformes e a camada apical espessa não demonstram cílios olfatórios, células de sustentação e basais com organização confiável.",
-        "required": "Epitélio olfatório pseudoestratificado com neurônios bipolares, células de sustentação, basais, cílios apicais e axônios basais.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
       "id": 275,
       "filename": "275.webp",
       "system": "sentidos",
@@ -1530,20 +1180,6 @@
       "review": {
         "previous_issue": "Imagem retida: A figura combina superfície papilar posterior com vasos superficiais e pregas incompatíveis com uma vista dorsal ou ventral coerente; os tipos de papilas não são distinguíveis.",
         "required": "Vista dorsal da língua com papilas fungiformes dispersas anteriores, foliadas laterais e circunvaladas em V posterior; sem mapa de sabores.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 276,
-      "filename": "276.webp",
-      "system": "sentidos",
-      "topic": "Olfato e paladar",
-      "scene": "Botão gustativo em corte microscópico",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte microscópico de botão gustativo intraepitelial, células alongadas convergindo ao poro apical e fibras nervosas basais.",
-      "review": {
-        "previous_issue": "Imagem retida: O botão aparece como massa que protrui acima da superfície, com prolongamento apical único; não demonstra sua localização intraepitelial e poro gustativo.",
-        "required": "Corte microscópico de botão gustativo intraepitelial, células alongadas convergindo ao poro apical e fibras nervosas basais.",
         "status": "awaiting_generation_and_review"
       }
     }

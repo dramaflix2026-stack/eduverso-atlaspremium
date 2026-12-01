@@ -36,7 +36,7 @@ class ReplacementTests(unittest.TestCase):
                 db.execute("UPDATE attempts SET filename=? WHERE id=?",(name,ident))
             return ident
     def test_inventory_and_priorities(self):
-        self.assertEqual(len(studio.REPLACEMENT_JOBS),110)
+        self.assertEqual(len(studio.REPLACEMENT_JOBS),84)
         self.assertEqual({i for i,j in studio.REPLACEMENT_JOBS.items() if j["priority"]=="P0"},{7,10,184,198,200,259})
     def test_old_approval_does_not_skip_correction(self):
         self.attempt(7,"manifest-v4","approved")
