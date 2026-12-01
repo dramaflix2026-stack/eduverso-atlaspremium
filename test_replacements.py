@@ -36,58 +36,58 @@ class ReplacementTests(unittest.TestCase):
                 db.execute("UPDATE attempts SET filename=? WHERE id=?",(name,ident))
             return ident
     def test_inventory_and_priorities(self):
-        self.assertEqual(len(studio.REPLACEMENT_JOBS),50)
+        self.assertEqual(len(studio.REPLACEMENT_JOBS),37)
         self.assertEqual({i for i,j in studio.REPLACEMENT_JOBS.items() if j["priority"]=="P0"},set())
     def test_old_approval_does_not_skip_correction(self):
-        self.attempt(118,"manifest-v4","approved")
+        self.attempt(156,"manifest-v4","approved")
         with studio.connection() as db:
-            self.assertTrue(studio.replacement_eligible(db,118))
-        self.attempt(118,studio.REPLACEMENT_VERSION)
+            self.assertTrue(studio.replacement_eligible(db,156))
+        self.attempt(156,studio.REPLACEMENT_VERSION)
         with studio.connection() as db:
-            self.assertFalse(studio.replacement_eligible(db,118))
+            self.assertFalse(studio.replacement_eligible(db,156))
     def test_corrective_export_only(self):
         self.attempt(1,"manifest-v4","approved")
-        self.attempt(118,"manifest-v4","approved")
-        self.attempt(123,studio.REPLACEMENT_VERSION,"approved")
+        self.attempt(156,"manifest-v4","approved")
+        self.attempt(157,studio.REPLACEMENT_VERSION,"approved")
         response=self.client.get("/api/export?replacements=1")
         self.assertEqual(response.status_code,200)
         with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
-            self.assertEqual({n for n in archive.namelist() if n.endswith(".webp")},{"123.webp"})
+            self.assertEqual({n for n in archive.namelist() if n.endswith(".webp")},{"157.webp"})
     def test_invalid_id_rejected_and_review_skipped(self):
         with patch.object(studio.threading,"Thread") as thread:
             response=self.client.post("/api/pilot/start",json={"ids":[1],"corrective":True},headers=self.headers)
             self.assertEqual(response.status_code,400)
-            self.attempt(118,studio.REPLACEMENT_VERSION)
-            response=self.client.post("/api/pilot/start",json={"ids":[118,123,123],"corrective":True},headers=self.headers)
+            self.attempt(156,studio.REPLACEMENT_VERSION)
+            response=self.client.post("/api/pilot/start",json={"ids":[156,157,157],"corrective":True},headers=self.headers)
             self.assertEqual(response.status_code,202)
-            self.assertEqual(response.json["ids"],[123])
+            self.assertEqual(response.json["ids"],[157])
             thread.return_value.start.assert_called_once()
     def test_scene_refusal_continues_but_quota_stops(self):
         with studio.connection() as db:
-            batch=db.execute("INSERT INTO pilot_batches(ids_json,status,started_at) VALUES(?,?,?)",("[118,123,124]","running",studio.utcnow())).lastrowid
+            batch=db.execute("INSERT INTO pilot_batches(ids_json,status,started_at) VALUES(?,?,?)",("[156,157,158]","running",studio.utcnow())).lastrowid
         calls=[]
         def start(image_id,batch_id):
             calls.append(image_id)
-            error="Solicitação recusada pela política de segurança do provedor." if image_id==118 else "API HTTP 429"
+            error="Solicitação recusada pela política de segurança do provedor." if image_id==156 else "API HTTP 429"
             ident=self.attempt(image_id,studio.REPLACEMENT_VERSION,status="failed",error=error)
             return studio.jsonify(attempt_id=ident),202
         with patch.object(studio,"start_attempt",side_effect=start):
-            studio.run_pilot_batch(batch,[118,123,124],True)
-        self.assertEqual(calls,[118,123])
+            studio.run_pilot_batch(batch,[156,157,158],True)
+        self.assertEqual(calls,[156,157])
         with studio.connection() as db:
             row=db.execute("SELECT status,error FROM pilot_batches WHERE id=?",(batch,)).fetchone()
         self.assertEqual(row["status"],"stopped")
-        self.assertIn("118",row["error"])
+        self.assertIn("156",row["error"])
         self.assertIn("429",row["error"])
     def test_prompt_includes_correction_without_api_calls(self):
         with studio.app.app_context(), patch.object(studio.GENERATION_POOL,"submit") as submit:
-            response,status=studio.start_attempt(118)
+            response,status=studio.start_attempt(156)
             self.assertEqual(status,202)
             ident=response.get_json()["attempt_id"]
         with studio.connection() as db:
             row=db.execute("SELECT prompt_version,prompt_text FROM attempts WHERE id=?",(ident,)).fetchone()
         self.assertEqual(row["prompt_version"],studio.REPLACEMENT_VERSION)
-        self.assertIn(studio.REPLACEMENT_JOBS[118]["prompt"],row["prompt_text"])
+        self.assertIn(studio.REPLACEMENT_JOBS[156]["prompt"],row["prompt_text"])
         submit.assert_called_once()
 
 if __name__=="__main__":
