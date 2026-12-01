@@ -5,64 +5,8 @@
   "format": "webp",
   "width": 1024,
   "height": 1024,
-  "notes": "Briefs de geração, não validação anatômica. Priorizar as seis ausentes. Gerar uma cena por arquivo, conferir individualmente e não publicar automaticamente. Para IDs retidos, preservar original até revisão; enviar reposição com nome numérico exato. Coordenadas serão remapeadas após aprovação. Segunda revisão do Eduverso: 26 cenas existentes recuperadas; não gerar novamente esses IDs. Dez pranchas vetoriais integradas no Eduverso; não regenerar automaticamente esses IDs. Sistema urinário preenchido com pranchas vetoriais; retirados 16 IDs da fila paga.",
+  "notes": "Briefs de geração, não validação anatômica. Priorizar as seis ausentes. Gerar uma cena por arquivo, conferir individualmente e não publicar automaticamente. Para IDs retidos, preservar original até revisão; enviar reposição com nome numérico exato. Coordenadas serão remapeadas após aprovação. Segunda revisão do Eduverso: 26 cenas existentes recuperadas; não gerar novamente esses IDs. Dez pranchas vetoriais integradas no Eduverso; não regenerar automaticamente esses IDs. Sistema urinário preenchido com pranchas vetoriais; retirados 16 IDs da fila paga. Oito pranchas vetoriais integradas nos sistemas respiratório, digestório e tegumentar.",
   "jobs": [
-    {
-      "id": 51,
-      "filename": "051.webp",
-      "system": "respiratorio",
-      "topic": "Diafragma",
-      "scene": "Hiatos aórtico, esofágico e forame da cava",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Vista inferior do diafragma: abertura da cava no centro tendíneo à direita, hiato esofágico entre fibras musculares e passagem aórtica posterior entre pilares; três aberturas distintas.",
-      "review": {
-        "previous_issue": "Imagem recebida, retida para substituição: contém inscrições incorretas e não distingue os três orifícios de forma confiável.",
-        "required": "Vista inferior do diafragma: abertura da cava no centro tendíneo à direita, hiato esofágico entre fibras musculares e passagem aórtica posterior entre pilares; três aberturas distintas.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 58,
-      "filename": "058.webp",
-      "system": "digestorio",
-      "topic": "Esôfago",
-      "scene": "Relação com traqueia e arco aórtico",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Vista lateral do mediastino com traqueia anterior, esôfago posterior e arco aórtico separado; manter luzes independentes e não fundir tubos.",
-      "review": {
-        "previous_issue": "Imagem retida: estruturas tubulares parecem fundidas e não distinguem esôfago, traqueia e arco aórtico com segurança.",
-        "required": "Vista lateral do mediastino com traqueia anterior, esôfago posterior e arco aórtico separado; manter luzes independentes e não fundir tubos.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 78,
-      "filename": "078.webp",
-      "system": "digestorio",
-      "topic": "Intestino delgado",
-      "scene": "Duodeno e papila maior",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Duodeno descendente aberto longitudinalmente, pequena papila maior na parede medial com desembocadura ductal; sem massa esférica.",
-      "review": {
-        "previous_issue": "Imagem retida: a projeção esférica exagerada não representa a papila duodenal com segurança.",
-        "required": "Duodeno descendente aberto longitudinalmente, pequena papila maior na parede medial com desembocadura ductal; sem massa esférica.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 80,
-      "filename": "080.webp",
-      "system": "digestorio",
-      "topic": "Intestino delgado",
-      "scene": "Vilosidades e criptas intestinais em detalhe",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte histológico da mucosa do delgado: vilosidades digitiformes preenchidas por lâmina própria, epitélio superficial contínuo e criptas como invaginações entre as bases.",
-      "review": {
-        "previous_issue": "Imagem retida: projeções aparentam cavidades internas abertas; não distingue vilosidades e criptas histológicas corretamente.",
-        "required": "Corte histológico da mucosa do delgado: vilosidades digitiformes preenchidas por lâmina própria, epitélio superficial contínuo e criptas como invaginações entre as bases.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
     {
       "id": 118,
       "filename": "118.webp",
@@ -578,62 +522,6 @@
       "review": {
         "previous_issue": "Imagem retida: A estrutura esférica aparece livre em uma cavidade com vasos superficiais; não demonstra adesão ao epitélio nem invasão trofoblástica.",
         "required": "Corte do endométrio com blastocisto aderido e parcialmente implantado no epitélio, trofoblasto em contato com estroma.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 235,
-      "filename": "235.webp",
-      "system": "tegumentar",
-      "topic": "Glândulas",
-      "scene": "Glândula apócrina associada ao folículo",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Glândula apócrina enovelada com luz ampla na derme profunda e ducto abrindo no folículo piloso.",
-      "review": {
-        "previous_issue": "Imagem retida: O tecido lobulado funde-se ao bulbo piloso sem delimitar glândula, ducto e folículo de modo confiável.",
-        "required": "Glândula apócrina enovelada com luz ampla na derme profunda e ducto abrindo no folículo piloso.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 238,
-      "filename": "238.webp",
-      "system": "tegumentar",
-      "topic": "Receptores",
-      "scene": "Corpúsculo de Meissner em papila dérmica",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corpúsculo de Meissner oval na papila dérmica, fibras nervosas entrando inferiormente, sem ultrapassar a epiderme.",
-      "review": {
-        "previous_issue": "Imagem retida: Uma estrutura tubular sai do receptor e forma alça acima da epiderme, configuração incompatível com a inervação normal.",
-        "required": "Corpúsculo de Meissner oval na papila dérmica, fibras nervosas entrando inferiormente, sem ultrapassar a epiderme.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 240,
-      "filename": "240.webp",
-      "system": "tegumentar",
-      "topic": "Receptores",
-      "scene": "Complexo célula de Merkel e terminação nervosa",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Complexo de Merkel na camada basal da epiderme, célula em contato com terminação nervosa aferente.",
-      "review": {
-        "previous_issue": "Imagem retida: A massa celular externa e o corpo nervoso ramificado não correspondem à organização de um complexo receptor cutâneo reconhecível.",
-        "required": "Complexo de Merkel na camada basal da epiderme, célula em contato com terminação nervosa aferente.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 241,
-      "filename": "241.webp",
-      "system": "tegumentar",
-      "topic": "Cicatrização",
-      "scene": "Ferida superficial com coágulo inicial ilustrativo não gráfico",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte didático não gráfico de lesão cutânea superficial recente com coágulo localizado no defeito epidérmico e margens reconhecíveis.",
-      "review": {
-        "previous_issue": "Imagem retida: A massa elevada não permite distinguir coágulo, crosta ou tecido de granulação; a arquitetura da ferida não é demonstrada.",
-        "required": "Corte didático não gráfico de lesão cutânea superficial recente com coágulo localizado no defeito epidérmico e margens reconhecíveis.",
         "status": "awaiting_generation_and_review"
       }
     },
