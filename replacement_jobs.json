@@ -5,92 +5,8 @@
   "format": "webp",
   "width": 1024,
   "height": 1024,
-  "notes": "Briefs de geração, não validação anatômica. Priorizar as seis ausentes. Gerar uma cena por arquivo, conferir individualmente e não publicar automaticamente. Para IDs retidos, preservar original até revisão; enviar reposição com nome numérico exato. Coordenadas serão remapeadas após aprovação. Segunda revisão do Eduverso: 26 cenas existentes recuperadas; não gerar novamente esses IDs.",
+  "notes": "Briefs de geração, não validação anatômica. Priorizar as seis ausentes. Gerar uma cena por arquivo, conferir individualmente e não publicar automaticamente. Para IDs retidos, preservar original até revisão; enviar reposição com nome numérico exato. Coordenadas serão remapeadas após aprovação. Segunda revisão do Eduverso: 26 cenas existentes recuperadas; não gerar novamente esses IDs. Dez pranchas vetoriais integradas no Eduverso; não regenerar automaticamente esses IDs.",
   "jobs": [
-    {
-      "id": 7,
-      "filename": "007.webp",
-      "system": "cardiovascular",
-      "topic": "Veias",
-      "scene": "Corte longitudinal de veia com válvula bicúspide e lúmen",
-      "priority": "P0",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte longitudinal de uma única veia, duas cúspides finas ancoradas à parede, bolsões valvares e lúmen contínuo; não desenhar válvula arterial ou septo fechado.",
-      "review": {
-        "previous_issue": "Arquivo original não recebido.",
-        "required": "Corte longitudinal de uma única veia, duas cúspides finas ancoradas à parede, bolsões valvares e lúmen contínuo; não desenhar válvula arterial ou septo fechado.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 10,
-      "filename": "010.webp",
-      "system": "cardiovascular",
-      "topic": "Circulação pulmonar",
-      "scene": "Tronco pulmonar e bifurcação para os pulmões",
-      "priority": "P0",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Coração parcialmente visível, tronco pulmonar emergindo do ventrículo direito e dividindo-se nas artérias pulmonares direita e esquerda, sem confundir com arco aórtico.",
-      "review": {
-        "previous_issue": "Arquivo original não recebido.",
-        "required": "Coração parcialmente visível, tronco pulmonar emergindo do ventrículo direito e dividindo-se nas artérias pulmonares direita e esquerda, sem confundir com arco aórtico.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 184,
-      "filename": "184.webp",
-      "system": "reprodutor",
-      "topic": "Anatomia feminina",
-      "scene": "Vulva em representação médica não sexualizada",
-      "priority": "P0",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Prancha médica frontal de anatomia vulvar adulta, representação clínica neutra, lábios maiores e menores, vestíbulo e aberturas distintas.",
-      "review": {
-        "previous_issue": "Arquivo original não recebido.",
-        "required": "Prancha médica frontal de anatomia vulvar adulta, representação clínica neutra, lábios maiores e menores, vestíbulo e aberturas distintas.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 198,
-      "filename": "198.webp",
-      "system": "reprodutor",
-      "topic": "Anatomia masculina",
-      "scene": "Testículos, epidídimos e ductos deferentes",
-      "priority": "P0",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Dois testículos com epidídimos aderidos posteriormente e ductos deferentes separados, vista médica adulta sem sexualização.",
-      "review": {
-        "previous_issue": "Arquivo original não recebido.",
-        "required": "Dois testículos com epidídimos aderidos posteriormente e ductos deferentes separados, vista médica adulta sem sexualização.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 200,
-      "filename": "200.webp",
-      "system": "reprodutor",
-      "topic": "Anatomia masculina",
-      "scene": "Anatomia interna peniana em corte médico não sexualizado",
-      "priority": "P0",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corte médico transversal da anatomia peniana adulta, dois corpos cavernosos dorsais e corpo esponjoso ventral circundando uretra.",
-      "review": {
-        "previous_issue": "Arquivo original não recebido.",
-        "required": "Corte médico transversal da anatomia peniana adulta, dois corpos cavernosos dorsais e corpo esponjoso ventral circundando uretra.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 259,
-      "filename": "259.webp",
-      "system": "sentidos",
-      "topic": "Visão",
-      "scene": "Quiasma, trato óptico e corpo geniculado lateral",
-      "priority": "P0",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Vista inferior do encéfalo com quiasma óptico único, tratos ópticos bilaterais e corpos geniculados laterais no tálamo posterior.",
-      "review": {
-        "previous_issue": "Arquivo original não recebido.",
-        "required": "Vista inferior do encéfalo com quiasma óptico único, tratos ópticos bilaterais e corpos geniculados laterais no tálamo posterior.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
     {
       "id": 51,
       "filename": "051.webp",
@@ -144,62 +60,6 @@
       "review": {
         "previous_issue": "Imagem retida: projeções aparentam cavidades internas abertas; não distingue vilosidades e criptas histológicas corretamente.",
         "required": "Corte histológico da mucosa do delgado: vilosidades digitiformes preenchidas por lâmina própria, epitélio superficial contínuo e criptas como invaginações entre as bases.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 89,
-      "filename": "089.webp",
-      "system": "urinario",
-      "topic": "Néfrons",
-      "scene": "Néfron completo com corpúsculo, túbulos e alça",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Néfron isolado em escala microscópica: corpúsculo renal, túbulo proximal contorcido, alça descendente e ascendente, distal e conexão ao coletor; vasos separados do filtrado.",
-      "review": {
-        "previous_issue": "Imagem retida: O desenho mistura o rim inteiro com estruturas tubulares sem corpúsculo renal identificável e sem continuidade confiável.",
-        "required": "Néfron isolado em escala microscópica: corpúsculo renal, túbulo proximal contorcido, alça descendente e ascendente, distal e conexão ao coletor; vasos separados do filtrado.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 90,
-      "filename": "090.webp",
-      "system": "urinario",
-      "topic": "Néfrons",
-      "scene": "Glomérulo e cápsula de Bowman",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Corpúsculo em corte com tufo capilar, cápsula parietal e espaço urinário; aferente e eferente no mesmo polo vascular e túbulo proximal no polo urinário.",
-      "review": {
-        "previous_issue": "Imagem retida: Os vasos aparecem em polos opostos e um vaso ocupa o trajeto de saída do filtrado; revisar a separação entre polos vascular e urinário.",
-        "required": "Corpúsculo em corte com tufo capilar, cápsula parietal e espaço urinário; aferente e eferente no mesmo polo vascular e túbulo proximal no polo urinário.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 91,
-      "filename": "091.webp",
-      "system": "urinario",
-      "topic": "Néfrons",
-      "scene": "Alça de Henle e vasos retos",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Alça de Henle em U aberta nas extremidades, segmentos descendente e ascendente distintos e vasos retos paralelos, sem comunicação entre sangue e filtrado.",
-      "review": {
-        "previous_issue": "Imagem retida: As extremidades tubulares não demonstram continuidade de um néfron nem conexão segura ao ducto coletor.",
-        "required": "Alça de Henle em U aberta nas extremidades, segmentos descendente e ascendente distintos e vasos retos paralelos, sem comunicação entre sangue e filtrado.",
-        "status": "awaiting_generation_and_review"
-      }
-    },
-    {
-      "id": 92,
-      "filename": "092.webp",
-      "system": "urinario",
-      "topic": "Néfrons",
-      "scene": "Túbulo distal e ducto coletor",
-      "priority": "P1",
-      "prompt": "Ilustração anatômica médica educacional quadrada 1024×1024, acabamento 3D de atlas premium, fundo roxo muito escuro uniforme, estrutura centralizada com margem, cores anatômicas naturais, iluminação suave, anatomia adulta normal quando aplicável. Priorizar exatidão topográfica e histológica sobre estética. Sem texto, números, setas, marcas, legendas ou logotipos; sem elementos decorativos. Túbulo distal contorcido unido por segmento conector a um ducto coletor vertical, contexto cortical e orientação reconhecível.",
-      "review": {
-        "previous_issue": "Imagem retida: O tubo isolado não apresenta relações suficientes para distinguir o segmento tubular previsto.",
-        "required": "Túbulo distal contorcido unido por segmento conector a um ducto coletor vertical, contexto cortical e orientação reconhecível.",
         "status": "awaiting_generation_and_review"
       }
     },
